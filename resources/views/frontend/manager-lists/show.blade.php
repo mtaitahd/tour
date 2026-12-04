@@ -10,6 +10,14 @@
     $isTourList = $managerList->content_type === 'tours';
     $isPageList = $managerList->content_type === 'pages';
     $selectedCategorySlugs = collect((array) request('categories'))->filter()->values();
+    $selectedTaxonomy = collect();
+    foreach ((array) request('taxonomy', []) as $type => $ids) {
+        $group = ($facets['categories'] ?? collect())->where('type', $type)->keyBy('id');
+        foreach ((array) $ids as $id) {
+            $category = $group->get((int) $id);
+            if ($category) $selectedTaxonomy->push(['type' => $type, 'id' => (int) $id, 'name' => $category->name]);
+        }
+    }
     $selectedCountryCodes = collect((array) request('countries'))->filter()->values();
     $categoryFacetMap = ($facets['categories'] ?? collect())->keyBy('slug');
     $countryFacetMap = ($facets['countries'] ?? collect())->keyBy('code');
@@ -68,6 +76,21 @@
             if (!$query[$key]) unset($query[$key]);
         } else {
             unset($query[$key]);
+        }
+        return request()->url() . ($query ? '?' . http_build_query($query) : '');
+    };
+    $removeTaxonomyFilter = function (string $type, int $id) {
+        $query = request()->query();
+        unset($query['page']);
+        $selected = array_values(array_filter(
+            (array) ($query['taxonomy'][$type] ?? []),
+            fn ($value) => (int) $value !== $id
+        ));
+        if ($selected) {
+            $query['taxonomy'][$type] = $selected;
+        } else {
+            unset($query['taxonomy'][$type]);
+            if (empty($query['taxonomy'])) unset($query['taxonomy']);
         }
         return request()->url() . ($query ? '?' . http_build_query($query) : '');
     };
@@ -152,7 +175,7 @@
                                 <h3 id="manager-cat-{{ $type }}-title">{{ \App\Models\TourCategory::typeLabel((string) $type) }}</h3>
                                 <div class="sfb-check-list">
                                     @foreach($group as $category)
-                                        <label><input type="checkbox" name="categories[]" value="{{ $category->slug }}" {{ $selectedCategorySlugs->contains($category->slug) ? 'checked' : '' }} data-sfb-auto><span>{{ $category->name }}</span></label>
+                                        <label><input type="checkbox" name="taxonomy[{{ $type }}][]" value="{{ $category->id }}" {{ in_array((string) $category->id, array_map('strval', (array) request("taxonomy.$type", [])), true) ? 'checked' : '' }} data-sfb-auto><span>{{ $category->name }}</span></label>
                                     @endforeach
                                 </div>
                             </section>
@@ -272,6 +295,9 @@
                                 @if($categoryFacetMap->has($slug))
                                     <a class="sfb-selected-chip" href="{{ $removeQueryParam('categories', $slug) }}">{{ $categoryFacetMap->get($slug)->name }} <b>&times;</b></a>
                                 @endif
+                            @endforeach
+                            @foreach($selectedTaxonomy as $selectedCategory)
+                                <a class="sfb-selected-chip" href="{{ $removeTaxonomyFilter($selectedCategory['type'], $selectedCategory['id']) }}">{{ $selectedCategory['name'] }} <b>&times;</b></a>
                             @endforeach
                             @if(request()->filled('duration_min') || request()->filled('duration_max'))<a class="sfb-selected-chip" href="{{ $removeQueryParam('duration_min') }}">{{ request('duration_min', 'Any') }}–{{ request('duration_max', 'Any') }} days <b>&times;</b></a>@endif
                             @if(request()->filled('price_min') || request()->filled('price_max'))<a class="sfb-selected-chip" href="{{ $removeQueryParam('price_min') }}">Price range <b>&times;</b></a>@endif

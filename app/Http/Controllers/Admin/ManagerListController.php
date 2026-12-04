@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ManagerList;
 use App\Models\Page;
+use App\Models\Destination;
 use App\Models\TourCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class ManagerListController extends Controller
@@ -86,8 +88,10 @@ class ManagerListController extends Controller
             'content_type' => ['required', $list ? Rule::in([$list->content_type]) : Rule::in(['tours', 'pages'])],
             'caption' => ['nullable', 'string', 'max:500'],
             'introduction' => ['nullable', 'string'],
-            'category_ids' => ['required_if:content_type,tours', 'array', 'min:1'],
+            'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'distinct', 'exists:tour_categories,id'],
+            'destination_ids' => ['nullable', 'array'],
+            'destination_ids.*' => ['integer', 'distinct', 'exists:destinations,id'],
             'page_ids' => ['required_if:content_type,pages', 'array', 'min:1'],
             'page_ids.*' => ['integer', 'distinct', 'exists:pages,id'],
             'faqs' => ['nullable', 'array'],
@@ -100,9 +104,15 @@ class ManagerListController extends Controller
             'order' => ['nullable', 'integer', 'min:0'],
             'no_robots' => ['nullable', 'boolean'],
         ], [
-            'category_ids.required_if' => 'Select at least one tour category.',
-            'category_ids.min' => 'Select at least one tour category.',
         ]);
+
+        if (($data['content_type'] ?? null) === 'tours'
+            && empty($data['category_ids'])
+            && empty($data['destination_ids'])) {
+            throw ValidationException::withMessages([
+                'category_ids' => 'Choose at least one tour category or destination/park to scope this listing.',
+            ]);
+        }
 
         return $data + ['no_robots' => false, 'order' => 0];
     }
@@ -112,6 +122,7 @@ class ManagerListController extends Controller
         $data['order'] = (int) ($data['order'] ?? 0);
         $data['no_robots'] = (bool) ($data['no_robots'] ?? false);
         $data['category_ids'] = $data['content_type'] === 'tours' ? array_values($data['category_ids'] ?? []) : [];
+        $data['destination_ids'] = $data['content_type'] === 'tours' ? array_values($data['destination_ids'] ?? []) : [];
         $data['page_ids'] = $data['content_type'] === 'pages' ? array_values($data['page_ids'] ?? []) : [];
         $data['faqs'] = collect($data['faqs'] ?? [])
             ->map(fn ($faq) => ['question' => trim((string) ($faq['question'] ?? '')), 'answer' => trim((string) ($faq['answer'] ?? ''))])
@@ -147,6 +158,7 @@ class ManagerListController extends Controller
             'managerList' => $managerList,
             'listType' => $managerList->content_type,
             'categoryGroups' => $categoryGroups,
+            'destinations' => Destination::orderBy('name')->get(['id', 'name', 'country_code', 'type']),
             'pages' => Page::where('status', 'published')->whereNotIn('slug', Page::siteInfoSlugs())->orderBy('title')->get(['id', 'title', 'slug']),
         ];
     }

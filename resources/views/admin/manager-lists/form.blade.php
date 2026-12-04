@@ -5,6 +5,7 @@
 @php
     $editing = $managerList->exists;
     $selectedCategories = collect(old('category_ids', $managerList->category_ids ?? []))->map(fn ($id) => (string) $id)->all();
+    $selectedDestinations = collect(old('destination_ids', $managerList->destination_ids ?? []))->map(fn ($id) => (string) $id)->all();
     $selectedPages = collect(old('page_ids', $managerList->page_ids ?? []))->map(fn ($id) => (string) $id)->all();
     $faqs = old('faqs', $managerList->faqs ?: [['question' => '', 'answer' => '']]);
 @endphp
@@ -17,11 +18,11 @@
         <div class="row mb-3"><label class="col-md-2 col-form-label">Title *</label><div class="col-md-10"><input class="form-control" name="title" value="{{ old('title', $managerList->title) }}" required maxlength="255"></div></div>
         <div class="row mb-3"><label class="col-md-2 col-form-label">URL slug</label><div class="col-md-10"><input class="form-control" name="slug" value="{{ old('slug', $managerList->slug) }}" placeholder="Auto-created from title"><small class="text-muted">Public URL: {{ url('/collections') }}/your-slug</small></div></div>
         <input type="hidden" name="content_type" value="{{ $listType }}">
-        <div class="alert alert-info"><strong>List type:</strong> {{ $listType === 'tours' ? 'Tours grouped by selected categories' : 'Selected pages only' }}</div>
+        <div class="alert alert-info"><strong>List type:</strong> {{ $listType === 'tours' ? 'Published tours matching the destinations and package categories selected below' : 'Selected pages only' }}</div>
         <div class="row mb-3"><label class="col-md-2 col-form-label">Caption</label><div class="col-md-10"><input class="form-control" name="caption" value="{{ old('caption', $managerList->caption) }}" placeholder="Our Best All Tours & Safaris Packages"></div></div>
         <div class="row mb-3"><label class="col-md-2 col-form-label">Introduction</label><div class="col-md-10"><textarea class="form-control tinymce-editor" name="introduction" rows="8">{{ old('introduction', $managerList->introduction) }}</textarea><small class="text-muted">Write the descriptive content shown around the card listing.</small></div></div>
 
-        @if($listType === 'tours')<div class="row mb-3"><label class="col-md-2 col-form-label">Tour categories *</label><div class="col-md-10">
+        @if($listType === 'tours')<div class="row mb-3"><label class="col-md-2 col-form-label">Tour package categories</label><div class="col-md-10">
             <div class="row g-3">
                 @foreach($categoryGroups as $type => $group)<div class="col-md-6 col-xl">
                     <label class="form-label fw-semibold">{{ \App\Models\TourCategory::typeLabel($type) }}</label>
@@ -30,7 +31,17 @@
                     </select>
                 </div>@endforeach
             </div>
-            <small class="text-muted">Hold Ctrl (Cmd on Mac) to choose several options in a group. A tour must match each group you select, and can match any selected option inside a group. Use Listing Categories to limit a list to a specific area or park, such as Rubondo Island.</small>
+            <small class="text-muted">These are the same Country, Region, Tour Type, Duration and Listing Category values used by Tour Packages. Hold Ctrl (Cmd on Mac) to choose several values in a group. A tour must match every group you select, but can match any selected value within a group.</small>
+        </div></div>
+        <div class="row mb-3"><label class="col-md-2 col-form-label">Destinations / Parks</label><div class="col-md-10">
+            <div class="border rounded p-3" style="max-height:240px;overflow:auto">
+                @forelse($destinations as $destination)
+                    <label class="d-inline-block me-4 mb-2"><input type="checkbox" name="destination_ids[]" value="{{ $destination->id }}" @checked(in_array((string) $destination->id, $selectedDestinations, true))> {{ $destination->name }} @if($destination->country_code)<small class="text-muted">({{ $destination->country_code }})</small>@endif</label>
+                @empty
+                    <p class="text-muted mb-0">No destinations are available. Add destinations before creating this tour listing.</p>
+                @endforelse
+            </div>
+            <small class="text-muted">Choose a destination such as Rubondo Island to show only tour packages linked to that destination. Multiple destinations use OR; selected destination(s) are combined with selected package-category groups. Choose at least one category or destination.</small>
         </div></div>
         @else<div class="row mb-3"><label class="col-md-2 col-form-label">Pages to display *</label><div class="col-md-10">
             <div class="border rounded p-3" style="max-height:240px;overflow:auto">@forelse($pages as $page)<label class="d-block mb-2"><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array((string) $page->id, $selectedPages, true))> {{ $page->title }} <small class="text-muted">/{{ $page->slug }}</small></label>@empty<p class="text-muted mb-0">No published pages are available.</p>@endforelse</div>

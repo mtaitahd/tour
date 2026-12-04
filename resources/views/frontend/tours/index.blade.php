@@ -9,6 +9,16 @@
     $selectedCountryNames = $countries->whereIn('code', $selectedCountryCodes->all())->pluck('name')->values();
     $selectedCategorySlugs = collect((array) request('categories'))->filter()->values();
     $selectedCategoryNames = $categories->whereIn('slug', $selectedCategorySlugs->all())->pluck('name')->values();
+    $selectedTaxonomy = collect();
+    foreach ((array) request('taxonomy', []) as $type => $ids) {
+        $group = $packageCategoryGroups->get($type, collect());
+        foreach ((array) $ids as $id) {
+            $category = $group->firstWhere('id', (int) $id);
+            if ($category) {
+                $selectedTaxonomy->push(['type' => $type, 'id' => (int) $id, 'name' => $category->name]);
+            }
+        }
+    }
 
     if (request('category')) {
         $queryCategory = $categories->firstWhere('slug', request('category'));
@@ -82,6 +92,22 @@
         return route('tours.index', $query);
     };
 
+    $removeTaxonomyFilter = function (string $type, int $id) {
+        $query = request()->query();
+        unset($query['page']);
+        $selected = array_values(array_filter(
+            (array) ($query['taxonomy'][$type] ?? []),
+            fn ($value) => (int) $value !== $id
+        ));
+        if ($selected) {
+            $query['taxonomy'][$type] = $selected;
+        } else {
+            unset($query['taxonomy'][$type]);
+            if (empty($query['taxonomy'])) unset($query['taxonomy']);
+        }
+        return route('tours.index', $query);
+    };
+
     $hasSelectedFilters = request()->filled('destination')
         || request()->filled('duration_min')
         || request()->filled('duration_max')
@@ -96,6 +122,7 @@
         || request()->filled('luxury')
         || request()->filled('countries')
         || request()->filled('parks')
+        || request()->filled('taxonomy')
         || $activeCategory;
 @endphp
 
@@ -255,6 +282,20 @@
                             </div>
                         </section>
 
+                        @foreach($packageCategoryGroups as $type => $group)
+                            <section class="sfb-filter-section" aria-labelledby="filter-package-category-{{ $type }}">
+                                <h3 id="filter-package-category-{{ $type }}">{{ \App\Models\TourCategory::typeLabel($type) }} Categories</h3>
+                                <div class="sfb-check-list sfb-check-list--scroll">
+                                    @foreach($group as $packageCategory)
+                                        <label>
+                                            <input type="checkbox" name="taxonomy[{{ $type }}][]" value="{{ $packageCategory->id }}" {{ in_array((string) $packageCategory->id, array_map('strval', (array) request("taxonomy.$type", [])), true) ? 'checked' : '' }} data-sfb-auto>
+                                            <span>{{ $packageCategory->name }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </section>
+                        @endforeach
+
                         <section class="sfb-filter-section" aria-labelledby="filter-accommodation">
                             <h3 id="filter-accommodation">Accommodation</h3>
                             <div class="sfb-check-list">
@@ -370,6 +411,9 @@
                                 @if($category)
                                     <a class="sfb-selected-chip" href="{{ $removeQueryParam('categories', $slug) }}">{{ $category->name }} <b>&times;</b></a>
                                 @endif
+                            @endforeach
+                            @foreach($selectedTaxonomy as $selectedCategory)
+                                <a class="sfb-selected-chip" href="{{ $removeTaxonomyFilter($selectedCategory['type'], $selectedCategory['id']) }}">{{ $selectedCategory['name'] }} <b>&times;</b></a>
                             @endforeach
                             @if(request()->filled('duration_min') || request()->filled('duration_max'))
                                 <a class="sfb-selected-chip" href="{{ route('tours.index', array_diff_key(request()->except(['page']), ['duration_min' => true, 'duration_max' => true])) }}">{{ request('duration_min', '1') }}-{{ request('duration_max', $durationUpper) }} days <b>&times;</b></a>

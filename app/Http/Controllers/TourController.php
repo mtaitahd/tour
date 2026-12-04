@@ -27,7 +27,7 @@ class TourController extends Controller
      */
     private function listingValidationRules(): array
     {
-        return [
+        $rules = [
             'page'            => ['nullable', 'integer', 'min:1'],
             'search'          => ['nullable', 'string', 'max:255'],
             'when'            => ['nullable', 'date'],
@@ -45,6 +45,7 @@ class TourController extends Controller
             'category'        => ['nullable', 'string', 'max:255'],
             'categories'      => ['nullable', 'array'],
             'categories.*'    => ['string', 'max:255'],
+            'taxonomy'        => ['nullable', 'array'],
             'featured'        => ['nullable', 'boolean'],
             'accommodation'   => ['nullable', 'array'],
             'accommodation.*' => ['in:camping,lodge'],
@@ -57,6 +58,17 @@ class TourController extends Controller
             'activities'      => ['nullable', 'array'],
             'activities.*'    => ['integer'],
         ];
+
+        foreach (array_keys(TourCategory::FORM_GROUPS) as $type) {
+            $rules["taxonomy.$type"] = ['nullable', 'array'];
+            $rules["taxonomy.$type.*"] = [
+                'integer',
+                'distinct',
+                \Illuminate\Validation\Rule::exists('tour_categories', 'id')->where('type', $type),
+            ];
+        }
+
+        return $rules;
     }
 
     public function index(Request $request, ?string $categorySlug = null)
@@ -179,6 +191,23 @@ class TourController extends Controller
             }
         }
 
+        // Grouped package taxonomy filters mirror the exact groups on the
+        // Add/Edit Tour Package form. Values within one group are OR; when a
+        // visitor selects more than one group, the groups are ANDed together.
+        foreach (array_keys(TourCategory::FORM_GROUPS) as $type) {
+            $categoryIds = array_values(array_unique(array_filter(array_map(
+                'intval',
+                (array) $request->input("taxonomy.$type", [])
+            ))));
+
+            if ($categoryIds) {
+                $query->whereHas('categories', function ($categories) use ($type, $categoryIds) {
+                    $categories->where('tour_categories.type', $type)
+                        ->whereIn('tour_categories.id', $categoryIds);
+                });
+            }
+        }
+
         // Featured-only filter
         if ($request->boolean('featured')) {
             $query->where('is_featured', true);
@@ -270,6 +299,10 @@ class TourController extends Controller
         $categories = TourCategory::withPublishedTours()
             ->where('type', TourCategory::TYPE_CATEGORY)
             ->orderBy('order')->orderBy('name')->get();
+
+        $packageCategoryGroups = TourCategory::withPublishedTours()
+            ->whereIn('type', array_keys(TourCategory::FORM_GROUPS))
+            ->orderBy('order')->orderBy('name')->get()->groupBy('type');
 
         // â”€â”€ SafariBookings-style listing context â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -412,7 +445,7 @@ class TourController extends Controller
         $fromPrices = TourPriceResolver::fromPriceMap($tours->getCollection());
 
         return view('frontend.tours.index', compact(
-            'tours', 'categories', 'activeCategory',
+            'tours', 'categories', 'packageCategoryGroups', 'activeCategory',
             'allDestinations', 'headerDestination', 'countries',
             'durationCounts', 'priceMin', 'priceMax',
             'avgRating', 'reviewCount', 'tourRatings',

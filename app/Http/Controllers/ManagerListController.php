@@ -38,6 +38,9 @@ class ManagerListController extends Controller
         $facets = [];
 
         if ($managerList->content_type === 'tours') {
+            $categoryIds = array_map('intval', $managerList->category_ids ?: []);
+            $allowedCategoryGroups = TourCategory::whereIn('id', $categoryIds)
+                ->get(['id', 'type'])->groupBy('type');
             $rules = [
                 'page' => ['nullable', 'integer', 'min:1'],
                 'search' => ['nullable', 'string', 'max:255'],
@@ -51,6 +54,7 @@ class ManagerListController extends Controller
                 'price_max' => ['nullable', 'numeric', 'min:0', 'gte:price_min'],
                 'categories' => ['nullable', 'array'],
                 'categories.*' => ['string', 'max:255'],
+                'taxonomy' => ['nullable', 'array'],
                 'accommodation' => ['nullable', 'array'],
                 'accommodation.*' => ['in:camping,lodge'],
                 'luxury' => ['nullable', 'array'],
@@ -64,6 +68,16 @@ class ManagerListController extends Controller
                 'starting_point' => ['nullable', 'string', 'max:255'],
                 'destination' => ['nullable', 'string', 'max:255'],
             ];
+            $taxonomyGroups = TourCategory::FORM_GROUPS + [TourCategory::TYPE_CATEGORY => 'Listing Categories'];
+            foreach (array_keys($taxonomyGroups) as $type) {
+                $allowedIds = $allowedCategoryGroups->get($type, collect())->pluck('id')->all();
+                $rules["taxonomy.$type"] = ['nullable', 'array'];
+                $rules["taxonomy.$type.*"] = [
+                    'integer',
+                    'distinct',
+                    \Illuminate\Validation\Rule::in($allowedIds),
+                ];
+            }
             $validator = Validator::make($request->query(), $rules);
             if ($validator->fails()) {
                 $offending = collect(array_keys($validator->failed()))
@@ -71,7 +85,6 @@ class ManagerListController extends Controller
                 return redirect()->to($request->fullUrlWithoutQuery($offending), 302);
             }
 
-            $categoryIds = array_map('intval', $managerList->category_ids ?: []);
             $baseQuery = $managerList->scopedTours();
             $query = (clone $baseQuery)->with(['categories', 'destinations'])
                 ->orderByDesc('is_featured')->orderBy('order')->orderBy('title');
@@ -90,6 +103,17 @@ class ManagerListController extends Controller
                     $query->whereHas('categories', fn ($q) => $q->whereIn('tour_categories.slug', $slugs));
                 } else {
                     $query->whereRaw('1 = 0');
+                }
+            }
+            foreach ($taxonomyGroups as $type => $_label) {
+                $selectedIds = array_values(array_unique(array_filter(array_map(
+                    'intval',
+                    (array) $request->input("taxonomy.$type", [])
+                ))));
+                if ($selectedIds) {
+                    $query->whereHas('categories', fn ($q) => $q
+                        ->where('tour_categories.type', $type)
+                        ->whereIn('tour_categories.id', $selectedIds));
                 }
             }
             if ($request->filled('accommodation')) {
