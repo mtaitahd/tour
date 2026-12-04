@@ -5,6 +5,10 @@
 
     $siteName   = Setting::get('site_name', 'Afro-Vertex Tours & Safaris');
     $logo       = Setting::logoUrlOrDefault();
+    $footerPhone = trim((string) Setting::get('footer_phone', ''));
+    $footerEmail = trim((string) Setting::get('site_email', ''));
+    $footerAddress = trim((string) Setting::get('footer_address', ''));
+    $whatsappNumber = preg_replace('/\D+/', '', (string) Setting::get('whatsapp_number', $footerPhone));
 
     // ---- Footer text (admin-editable via Website Content → Footer) ----
     $footerAboutHeading = Setting::get('footer_about_heading') ?: 'About ' . $siteName;
@@ -79,131 +83,59 @@
         }
     }
 @endphp
-<footer class="avf-footer">
-    <div class="avf-inner">
+<footer class="avf-footer avf-footer--chopehope">
+    <div class="avf-footer-shell">
+        <div class="avf-contact-strip" aria-label="Contact information">
+            @if($footerPhone)<a class="avf-contact-item" href="tel:{{ preg_replace('/[^0-9+]/', '', $footerPhone) }}"><span class="avf-contact-icon"><i class="bi bi-telephone" aria-hidden="true"></i></span><span><small>Call us</small><strong>{{ $footerPhone }}</strong></span></a>@endif
+            @if($footerEmail)<a class="avf-contact-item" href="mailto:{{ $footerEmail }}"><span class="avf-contact-icon"><i class="bi bi-envelope" aria-hidden="true"></i></span><span><small>Email us</small><strong>{{ $footerEmail }}</strong></span></a>@endif
+            @if($footerAddress)<div class="avf-contact-item"><span class="avf-contact-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span><span><small>Our office</small><strong>{{ $footerAddress }}</strong></span></div>@endif
+        </div>
 
-        <!-- About -->
-        <div class="avf-about">
-            <a class="avf-logo" href="{{ route('home') }}" aria-label="{{ $siteName }} home">
-                <img src="{{ $logo }}" alt="{{ $siteName }}">
-            </a>
-            <div class="avf-about-text">
-                <h3 class="avf-about-title">{{ $footerAboutHeading }}</h3>
+        <div class="avf-footer-main">
+            <section class="avf-footer-about">
+                <a class="avf-footer-logo" href="{{ route('home') }}" aria-label="{{ $siteName }} home"><img src="{{ $logo }}" alt="{{ $siteName }}"></a>
                 <p>{{ $aboutText }}</p>
-                <a class="avf-more" href="{{ route('page.show', 'about-us') }}">{{ $footerAboutLink }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-            </div>
+                <a class="avf-footer-cta" href="{{ route('page.show', 'about-us') }}">{{ $footerAboutLink }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+            </section>
+
+            <nav class="avf-footer-links" aria-label="Useful links">
+                <h3>Useful Links</h3>
+                <ul>
+                    @foreach($footerGeneral as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach
+                    @if(count($footerParks))<li class="avf-footer-link-group">{{ $headingParks }}</li>@foreach($footerParks as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
+                    @if(count($footerCountries))<li class="avf-footer-link-group">{{ $headingCountries }}</li>@foreach($footerCountries as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
+                    @if(count($footerTypes))<li class="avf-footer-link-group">{{ $headingTypes }}</li>@foreach($footerTypes as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
+                </ul>
+            </nav>
+
+            <section class="avf-footer-get-in-touch">
+                <h3>Get in touch</h3>
+                @if($footerAddress)<p><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ $footerAddress }}</p>@endif
+                @if($footerEmail)<p><i class="bi bi-envelope" aria-hidden="true"></i><a href="mailto:{{ $footerEmail }}">{{ $footerEmail }}</a></p>@endif
+                @if($footerPhone)<p><i class="bi bi-telephone" aria-hidden="true"></i><a href="tel:{{ preg_replace('/[^0-9+]/', '', $footerPhone) }}">{{ $footerPhone }}</a></p>@endif
+            </section>
+
+            <section class="avf-footer-connected">
+                <h3>Stay connected</h3>
+                <p>Plan your next African adventure with our local safari team.</p>
+                <a class="avf-footer-cta" href="{{ route('tours.index') }}">Explore our tours <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+                @if($whatsappNumber)<a class="avf-footer-cta" href="https://wa.me/{{ $whatsappNumber }}" target="_blank" rel="noopener">Chat on WhatsApp <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>@endif
+                @if($socialLinks->isNotEmpty())<div class="avf-footer-social" aria-label="Social media">@foreach($socialLinks as $social)<a href="{{ $social['url'] }}" target="_blank" rel="noopener" aria-label="{{ $social['label'] }}"><i class="bi {{ $social['icon'] }}" aria-hidden="true"></i></a>@endforeach</div>@endif
+            </section>
         </div>
 
-        <!-- Link columns -->
-        <div class="avf-grid">
-
-            <!-- Safaris by Park -->
-            <div class="avf-col">
-                <h4 class="avf-heading">{{ $headingParks }}</h4>
-                <ul class="avf-menu">
-                    @forelse ($footerParks as $p)
-                        <li><a href="{{ $p['url'] ?? '#' }}">{{ $p['label'] ?? '' }}</a></li>
-                    @empty
-                        <li class="avf-muted">{{ $emptyParks }}</li>
-                    @endforelse
-                </ul>
+        <div class="avf-footer-meta">
+            <div class="avf-footer-meta-left">
+                @if($partnerLogos->isNotEmpty())<div class="avf-footer-partners"><h3>{{ $headingPartners }}</h3><div class="avf-partners-row">@foreach($partnerLogos as $partner)@php $partnerImg = !empty($partner['logo_image_id']) ? GalleryImage::find($partner['logo_image_id']) : null; @endphp @if($partnerImg)@if(!empty($partner['link']))<a class="avf-partner" href="{{ $partner['link'] }}" target="_blank" rel="noopener"><img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy"></a>@else<span class="avf-partner"><img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy"></span>@endif @endif @endforeach</div></div>@endif
             </div>
-
-            <!-- Safaris by Country -->
-            <div class="avf-col">
-                <h4 class="avf-heading">{{ $headingCountries }}</h4>
-                <ul class="avf-menu">
-                    @forelse ($footerCountries as $c)
-                        <li><a href="{{ $c['url'] ?? '#' }}">{{ $c['label'] ?? '' }}</a></li>
-                    @empty
-                        <li class="avf-muted">{{ $emptyParks }}</li>
-                    @endforelse
-                </ul>
-            </div>
-
-            <!-- Safaris by Type -->
-            <div class="avf-col">
-                <h4 class="avf-heading">{{ $headingTypes }}</h4>
-                <ul class="avf-menu">
-                    @forelse ($footerTypes as $t)
-                        <li><a href="{{ $t['url'] ?? '#' }}">{{ $t['label'] ?? '' }}</a></li>
-                    @empty
-                        <li class="avf-muted">{{ $emptyParks }}</li>
-                    @endforelse
-                </ul>
-            </div>
-
-            <!-- General -->
-            <div class="avf-col">
-                <h4 class="avf-heading">{{ $headingGeneral }}</h4>
-                <ul class="avf-menu">
-                    @forelse ($footerGeneral as $gl)
-                        <li><a href="{{ $gl['url'] ?? '#' }}">{{ $gl['label'] ?? '' }}</a></li>
-                    @empty
-                        <li class="avf-muted">{{ $emptyGeneral }}</li>
-                    @endforelse
-                </ul>
-            </div>
-
+            <div class="avf-footer-meta-right"><button type="button" class="avf-currency-btn" aria-label="Current currency">{{ $currencyLabel }} <span aria-hidden="true">&rsaquo;</span></button></div>
         </div>
-
-        <!-- Social + currency -->
-        <div class="avf-utility">
-            @if ($socialLinks->isNotEmpty())
-                <div class="avf-social">
-                    @foreach ($socialLinks as $s)
-                        <a class="avf-social-btn" href="{{ $s['url'] }}" target="_blank" rel="noopener" aria-label="{{ $s['label'] }}">
-                            <i class="bi {{ $s['icon'] }}" aria-hidden="true"></i>
-                        </a>
-                    @endforeach
-                </div>
-            @endif
-            <div class="avf-currency">
-                <button type="button" class="avf-currency-btn" aria-label="Current currency">{{ $currencyLabel }} <span aria-hidden="true">&rsaquo;</span></button>
-            </div>
-        </div>
-
-        <!-- Partners (only genuine, verified logos) -->
-        @if ($partnerLogos->isNotEmpty())
-            <div class="avf-partners">
-                <h5 class="avf-partners-title">{{ $headingPartners }}</h5>
-                <div class="avf-partners-row">
-                    @foreach ($partnerLogos as $partner)
-                        @php
-                            $partnerImg = !empty($partner['logo_image_id'])
-                                ? GalleryImage::find($partner['logo_image_id'])
-                                : null;
-                        @endphp
-                        @if ($partnerImg)
-                            @if (!empty($partner['link']))
-                                <a class="avf-partner" href="{{ $partner['link'] }}" target="_blank" rel="noopener">
-                                    <img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy">
-                                </a>
-                            @else
-                                <span class="avf-partner">
-                                    <img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy">
-                                </span>
-                            @endif
-                        @endif
-                    @endforeach
-                </div>
-            </div>
-        @endif
-
     </div>
 
-    <!-- Copyright -->
-    <div class="avf-copyright">
-        <div class="avf-inner avf-copyright-inner">
-            <a class="avf-copy-logo" href="{{ route('home') }}" aria-label="{{ $siteName }} home">
-                <img src="{{ $logo }}" alt="{{ $siteName }}">
-            </a>
-            <p class="avf-copy-text">&copy; {{ date('Y') }} {{ $siteName }}. {{ Setting::get('landing_footer_copyright', 'All Rights Reserved.') }}</p>
-            <ul class="avf-copy-links">
-                @foreach ($copyLinks as $cl)
-                    <li><a href="{{ $cl['url'] }}">{{ $cl['label'] }}</a></li>
-                @endforeach
-            </ul>
+    <div class="avf-copyright avf-copyright--transparent">
+        <div class="avf-footer-copyright-inner">
+            <p>&copy; {{ date('Y') }} {{ $siteName }}. {{ Setting::get('landing_footer_copyright', 'All Rights Reserved.') }}</p>
+            <ul>@foreach($copyLinks as $link)<li><a href="{{ $link['url'] }}">{{ $link['label'] }}</a></li>@endforeach</ul>
         </div>
     </div>
 </footer>

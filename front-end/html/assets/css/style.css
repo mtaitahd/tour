@@ -34390,3 +34390,188 @@ body.td-lock {
   .avf-grid { grid-template-columns: 1fr 1fr; gap: 24px 18px; }
   .avf-logo img { height: 64px; max-width: 170px; }
 }
+
+/* ============================================================
+   Afro-Vertex footer - wide, image-backed Chopehope layout
+   ============================================================ */
+.avf-footer--chopehope {
+  --avf-footer-text: #d5dbe0;
+  --avf-footer-muted: #aab5bc;
+  --avf-footer-accent: #e7b84f;
+  width: 100%;
+  color: var(--avf-footer-text);
+  background:
+    linear-gradient(110deg, rgba(5, 16, 22, .91), rgba(8, 20, 27, .84)),
+    url('../img/avt-hero.webp') center 58% / cover no-repeat;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+.avf-footer--chopehope .avf-footer-shell {
+  width: min(92%, 1660px);
+  margin-inline: auto;
+}
+.avf-footer--chopehope .avf-contact-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 34px;
+  align-items: center;
+  padding: 48px 6% 38px;
+  border-bottom: 1px solid rgba(215, 225, 230, .23);
+}
+.avf-footer--chopehope .avf-contact-item {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.avf-footer--chopehope .avf-contact-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 62px;
+  width: 62px;
+  height: 62px;
+  border: 2px solid #d98236;
+  border-radius: 50%;
+  color: #e69243;
+  font-size: 25px;
+}
+.avf-footer--chopehope .avf-contact-item:nth-child(2) .avf-contact-icon { border-color: #e4bb43; color: #e4bb43; }
+.avf-footer--chopehope .avf-contact-item:nth-child(3) .avf-contact-icon { border-color: #79b54f; color: #79b54f; }
+.avf-footer--chopehope .avf-contact-item small,
+.avf-footer--chopehope .avf-contact-item strong { display: block; }
+.avf-footer--chopehope .avf-contact-item small { margin-bottom: 5px; color: var(--avf-footer-text); font-size: 18px; }
+.avf-footer--chopehope .avf-contact-item strong { color: #fff; font-size: clamp(15px, 1.15vw, 21px); font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.avf-footer--chopehope .avf-footer-main {
+  display: grid;
+  grid-template-columns: 1.12fr 1.05fr 1fr .95fr;
+  gap: clamp(28px, 4.2vw, 74px);
+  padding: 58px 0 54px;
+}
+.avf-footer--chopehope .avf-footer-main h3 {
+  margin: 0 0 27px;
+  color: #fff;
+  font-family: 'Inter', sans-serif;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.25px;
+}
+.avf-footer--chopehope .avf-footer-about { min-width: 0; }
+.avf-footer--chopehope .avf-footer-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 128px;
+  height: 128px;
+  margin-bottom: 22px;
+  padding: 13px;
+  background: #fff;
+  border-radius: 2px;
+}
+.avf-footer--chopehope .avf-footer-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.avf-footer--chopehope .avf-footer-about p,
+.avf-footer--chopehope .avf-footer-connected p {
+  margin: 0 0 20px;
+  color: var(--avf-footer-text);
+  font-size: 17px;
+  line-height: 1.75;
+}
+.avf-footer--chopehope .avf-footer-links ul,
+.avf-footer--chopehope .avf-footer-copyright-inner ul { list-style: none; margin: 0; padding: 0; }
+.avf-footer--chopehope .avf-footer-links li { margin: 0 0 15px; }
+.avf-footer--chopehope .avf-footer-links a,
+.avf-footer--chopehope .avf-footer-get-in-touch a {
+  color: var(--avf-footer-text);
+  font-size: 16px;
+  line-height: 1.6;
+  text-decoration: none;
+  transition: color .2s ease;
+}
+.avf-footer--chopehope .avf-footer-links a::before { content: '»'; margin-right: 11px; color: #c1d0d7; font-weight: 700; }
+.avf-footer--chopehope .avf-footer-links a:hover,
+.avf-footer--chopehope .avf-footer-get-in-touch a:hover { color: var(--avf-footer-accent); }
+.avf-footer--chopehope .avf-footer-get-in-touch p {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 18px;
+  color: var(--avf-footer-text);
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.avf-footer--chopehope .avf-footer-get-in-touch p i { flex: 0 0 18px; margin-top: 4px; color: var(--avf-footer-accent); }
+.avf-footer--chopehope .avf-footer-cta {
+  display: table;
+  margin: 0 0 14px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.avf-footer--chopehope .avf-footer-cta i { margin-left: 5px; color: var(--avf-footer-accent); }
+.avf-footer--chopehope .avf-footer-cta:hover { color: var(--avf-footer-accent); }
+.avf-footer--chopehope .avf-footer-social { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.avf-footer--chopehope .avf-footer-social a {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  background: rgba(255,255,255,.92);
+  color: #18252c;
+  font-size: 17px;
+  text-decoration: none;
+  transition: transform .2s ease, background .2s ease;
+}
+.avf-footer--chopehope .avf-footer-social a:hover { transform: translateY(-3px); background: var(--avf-footer-accent); }
+.avf-footer--chopehope .avf-footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 76px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(215,225,230,.22);
+}
+.avf-footer--chopehope .avf-partners-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.avf-footer--chopehope .avf-partner { width: 48px; height: 48px; padding: 6px; }
+.avf-footer--chopehope .avf-currency-btn { color: #fff; background: rgba(3,12,17,.25); }
+.avf-footer--chopehope .avf-copyright--transparent { background: rgba(1, 8, 12, .46); border-top: 1px solid rgba(255,255,255,.08); }
+.avf-footer--chopehope .avf-footer-copyright-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(92%, 1660px);
+  min-height: 66px;
+  margin-inline: auto;
+}
+.avf-footer--chopehope .avf-footer-copyright-inner p { margin: 0; color: var(--avf-footer-muted); font-size: 14px; }
+.avf-footer--chopehope .avf-footer-copyright-inner ul { display: flex; flex-wrap: wrap; gap: 20px; }
+.avf-footer--chopehope .avf-footer-copyright-inner a { color: var(--avf-footer-text); font-size: 14px; text-decoration: none; }
+.avf-footer--chopehope .avf-footer-copyright-inner a:hover { color: var(--avf-footer-accent); }
+@media (max-width: 1000px) {
+  .avf-footer--chopehope .avf-contact-strip { padding-inline: 2%; gap: 22px; }
+  .avf-footer--chopehope .avf-contact-icon { flex-basis: 52px; width: 52px; height: 52px; font-size: 21px; }
+  .avf-footer--chopehope .avf-footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 42px 36px; }
+}
+@media (max-width: 640px) {
+  .avf-footer--chopehope { background-position: center; }
+  .avf-footer--chopehope .avf-footer-shell,
+  .avf-footer--chopehope .avf-footer-copyright-inner { width: calc(100% - 36px); }
+  .avf-footer--chopehope .avf-contact-strip { grid-template-columns: 1fr; gap: 20px; padding: 34px 0 28px; }
+  .avf-footer--chopehope .avf-contact-item small { font-size: 16px; }
+  .avf-footer--chopehope .avf-contact-item strong { font-size: 16px; }
+  .avf-footer--chopehope .avf-footer-main { grid-template-columns: 1fr; gap: 34px; padding: 38px 0; }
+  .avf-footer--chopehope .avf-footer-main h3 { margin-bottom: 18px; font-size: 20px; }
+  .avf-footer--chopehope .avf-footer-about p,
+  .avf-footer--chopehope .avf-footer-connected p { font-size: 15px; }
+  .avf-footer--chopehope .avf-footer-links a,
+  .avf-footer--chopehope .avf-footer-get-in-touch p,
+  .avf-footer--chopehope .avf-footer-get-in-touch a { font-size: 15px; }
+  .avf-footer--chopehope .avf-footer-meta { align-items: flex-start; }
+  .avf-footer--chopehope .avf-footer-copyright-inner { flex-direction: column; justify-content: center; padding: 18px 0; text-align: center; }
+  .avf-footer--chopehope .avf-footer-copyright-inner ul { justify-content: center; }
+}
