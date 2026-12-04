@@ -23,12 +23,12 @@
     <nav class="sfb-pagination" aria-label="Tour results pages">
         @if ($paginator->onFirstPage())
             <span class="sfb-page-btn sfb-page-btn--wide is-disabled" aria-disabled="true">
-                <span aria-hidden="true">&lsaquo;</span>
+                <span class="sfb-page-arrow" aria-hidden="true">&lsaquo;</span>
                 <span class="sfb-page-btn__word">Prev</span>
             </span>
         @else
             <a class="sfb-page-btn sfb-page-btn--wide" href="{{ $paginator->previousPageUrl() }}" rel="prev" data-sfb-page-link aria-label="Go to previous page">
-                <span aria-hidden="true">&lsaquo;</span>
+                <span class="sfb-page-arrow" aria-hidden="true">&lsaquo;</span>
                 <span class="sfb-page-btn__word">Prev</span>
             </a>
         @endif
@@ -65,12 +65,12 @@
         @if ($paginator->hasMorePages())
             <a class="sfb-page-btn sfb-page-btn--wide" href="{{ $paginator->nextPageUrl() }}" rel="next" data-sfb-page-link aria-label="Go to next page">
                 <span class="sfb-page-btn__word">Next</span>
-                <span aria-hidden="true">&rsaquo;</span>
+                <span class="sfb-page-arrow" aria-hidden="true">&rsaquo;</span>
             </a>
         @else
             <span class="sfb-page-btn sfb-page-btn--wide is-disabled" aria-disabled="true">
                 <span class="sfb-page-btn__word">Next</span>
-                <span aria-hidden="true">&rsaquo;</span>
+                <span class="sfb-page-arrow" aria-hidden="true">&rsaquo;</span>
             </span>
         @endif
     </nav>

@@ -27420,23 +27420,21 @@ table.table.dataTable > thead > tr th {
 /* Grid layout keeps the numeric group perfectly centred regardless of the
    Prev/Next button widths (hidden children don't occupy grid cells). */
 .sfb-pagination {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
-  align-items: center;
-  gap: 14px;
-  margin: 62px 0;
-}
-
-.sfb-pagination > .sfb-page-btn--wide:first-child { justify-self: start; }
-.sfb-pagination > .sfb-page-btn--wide:last-child { justify-self: end; }
-
-.sfb-pagination__pages {
-  justify-self: center;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
+  margin: 62px 0;
+}
+
+.sfb-pagination__pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 /* Compact "Page X of Y" summary — mobile only */
@@ -27445,28 +27443,43 @@ table.table.dataTable > thead > tr th {
 }
 
 .sfb-page-btn {
-  min-width: 52px;
-  min-height: 52px;
+  min-width: 42px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 9px;
   background: #fff;
   border: 1px solid #dfe5eb;
   border-radius: 3px;
   box-shadow: 0 1px 4px rgba(23, 38, 52, 0.07);
   color: #0B6B3A;
   font-family: 'Montserrat', 'Inter', sans-serif;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
   text-decoration: none;
   transition: border-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
 
 .sfb-page-btn--wide {
-  min-width: 128px;
-  padding: 0 20px;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 13px;
+  font-size: 14px;
+}
+
+.sfb-page-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 20px;
+  flex: 0 0 18px;
+  font-size: 22px !important;
+  font-weight: 500;
+  line-height: 1 !important;
+  transform: none !important;
 }
 
 .sfb-page-btn:hover {
@@ -27539,24 +27552,14 @@ body.sfb-page-transition {
 }
 
 @media (max-width: 1199.98px) {
-  .sfb-pagination {
-    grid-template-columns: auto 1fr auto;
-    gap: 16px;
-  }
-
   .sfb-page-btn--wide {
-    min-width: 112px;
-  }
-
-  .sfb-pagination__pages {
-    gap: 6px;
+    min-width: 92px;
   }
 }
 
 @media (max-width: 767.98px) {
   .sfb-pagination {
-    grid-template-columns: 1fr auto 1fr;
-    gap: 10px;
+    gap: 8px;
     margin: 35px 0 45px;
   }
 
@@ -27575,14 +27578,18 @@ body.sfb-page-transition {
   }
 
   .sfb-page-btn {
-    min-width: 46px;
-    min-height: 48px;
-    font-size: 16px;
+    min-width: 40px;
+    min-height: 42px;
+    font-size: 14px;
   }
 
   .sfb-page-btn--wide {
-    min-width: 96px;
-    padding: 0 16px;
+    min-width: 40px;
+    padding: 0 8px;
+  }
+
+  .sfb-page-arrow {
+    font-size: 20px !important;
   }
 
   .sfb-page-btn__word {
@@ -27606,7 +27613,21 @@ body.sfb-page-transition {
   }
 
   .sfb-pagination {
-    gap: 10px;
+    gap: 6px;
+  }
+
+  .sfb-pagination__pages {
+    gap: 4px;
+  }
+
+  .sfb-page-btn {
+    min-width: 34px;
+    min-height: 38px;
+    padding: 0 6px;
+  }
+
+  .sfb-page-btn--wide {
+    min-width: 36px;
   }
 }
 
