@@ -18,7 +18,33 @@ class ManagerListController extends Controller
 {
     public function show(string $slug)
     {
-        $managerList = ManagerList::where('slug', $slug)->where('status', 'published')->firstOrFail();
+        $managerList = ManagerList::where('slug', $slug)->where('status', 'published')->first();
+
+        // Keep previously shared Rubondo collection links alive if the listing
+        // was renamed in the admin. Send visitors to its current public URL.
+        if (! $managerList && $slug === 'rubondo-island-national-park-tours-excursions-with-afro-2026') {
+            $managerList = ManagerList::where('status', 'published')
+                ->where(function ($query) {
+                    $query->where('slug', 'like', '%rubondo-island-national-park%')
+                        ->orWhere('title', 'like', '%Rubondo Island National Park%');
+                })
+                ->first();
+
+            if ($managerList) {
+                return redirect()->route('manager-lists.show', $managerList->slug, 301);
+            }
+
+            $destination = Destination::where(function ($query) {
+                $query->where('slug', 'like', '%rubondo%')
+                    ->orWhere('name', 'like', '%Rubondo%');
+            })->first();
+
+            if ($destination) {
+                return redirect()->route('destination.show', $destination->slug, 301);
+            }
+        }
+
+        abort_if(! $managerList, 404);
         return $this->renderListing($managerList, request());
     }
 

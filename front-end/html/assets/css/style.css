@@ -34478,7 +34478,8 @@ body.td-lock {
 }
 .avf-footer--chopehope .avf-footer-links ul,
 .avf-footer--chopehope .avf-footer-copyright-inner ul { list-style: none; margin: 0; padding: 0; }
-.avf-footer--chopehope .avf-footer-links li { margin: 0 0 15px; }
+.avf-footer--chopehope .avf-footer-links ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+.avf-footer--chopehope .avf-footer-links li { min-width: 0; margin: 0 0 12px; }
 .avf-footer--chopehope .avf-footer-links a,
 .avf-footer--chopehope .avf-footer-get-in-touch a {
   color: var(--avf-footer-text);
@@ -34487,6 +34488,7 @@ body.td-lock {
   text-decoration: none;
   transition: color .2s ease;
 }
+.avf-footer--chopehope .avf-footer-links a { display: block; overflow-wrap: anywhere; }
 .avf-footer--chopehope .avf-footer-links a::before { content: '»'; margin-right: 11px; color: #c1d0d7; font-weight: 700; }
 .avf-footer--chopehope .avf-footer-links a:hover,
 .avf-footer--chopehope .avf-footer-get-in-touch a:hover { color: var(--avf-footer-accent); }
@@ -34565,6 +34567,7 @@ body.td-lock {
   .avf-footer--chopehope .avf-contact-item small { font-size: 16px; }
   .avf-footer--chopehope .avf-contact-item strong { font-size: 16px; }
   .avf-footer--chopehope .avf-footer-main { grid-template-columns: 1fr; gap: 34px; padding: 38px 0; }
+  .avf-footer--chopehope .avf-footer-links ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
   .avf-footer--chopehope .avf-footer-main h3 { margin-bottom: 18px; font-size: 20px; }
   .avf-footer--chopehope .avf-footer-about p,
   .avf-footer--chopehope .avf-footer-connected p { font-size: 15px; }

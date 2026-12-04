@@ -52,6 +52,21 @@
         ['label' => 'Blog',                 'url' => '/blog'],
         ['label' => 'Terms and Conditions', 'url' => '/pages/terms-and-conditions'],
     ]);
+    // Keep the footer compact even if old settings contain contact details or
+    // every destination/category. Contact information already has its own area.
+    $footerUsefulLinks = collect($footerGeneral)
+        ->concat($footerParks)
+        ->concat($footerCountries)
+        ->concat($footerTypes)
+        ->filter(function ($link) {
+            $label = trim((string) ($link['label'] ?? ''));
+            if ($label === '' || str_contains($label, '@')) return false;
+            if (preg_match('/\b(main|emergency|phone|telephone|email|our location|headquarters)\b/i', $label)) return false;
+            return ! preg_match('/\+?\d[\d\s().-]{7,}/', $label);
+        })
+        ->unique(fn ($link) => ($link['url'] ?? '') !== '' ? $link['url'] : $link['label'])
+        ->take(11)
+        ->values();
 
     // ---- Social ----
     $socialLinks = collect([
@@ -101,10 +116,7 @@
             <nav class="avf-footer-links" aria-label="Useful links">
                 <h3>Useful Links</h3>
                 <ul>
-                    @foreach($footerGeneral as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach
-                    @if(count($footerParks))<li class="avf-footer-link-group">{{ $headingParks }}</li>@foreach($footerParks as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
-                    @if(count($footerCountries))<li class="avf-footer-link-group">{{ $headingCountries }}</li>@foreach($footerCountries as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
-                    @if(count($footerTypes))<li class="avf-footer-link-group">{{ $headingTypes }}</li>@foreach($footerTypes as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach @endif
+                    @foreach($footerUsefulLinks as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach
                 </ul>
             </nav>
 
