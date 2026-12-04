@@ -12,13 +12,17 @@ class ManagerList extends Model
 
     protected $fillable = [
         'title', 'slug', 'content_type', 'caption', 'introduction',
-        'category_ids', 'destination_ids', 'page_ids', 'faqs', 'meta_title', 'meta_description',
+        'category_ids', 'destination_ids', 'duration_days', 'physical_rating', 'tour_level',
+        'available_months', 'activity_ids', 'page_ids', 'faqs', 'meta_title', 'meta_description',
         'meta_keywords', 'no_robots', 'status', 'order',
     ];
 
     protected $casts = [
         'category_ids' => 'array',
         'destination_ids' => 'array',
+        'duration_days' => 'integer',
+        'available_months' => 'array',
+        'activity_ids' => 'array',
         'page_ids' => 'array',
         'faqs' => 'array',
         'no_robots' => 'boolean',
@@ -49,7 +53,10 @@ class ManagerList extends Model
             ->groupBy('type')
             ->map(fn ($categories) => $categories->pluck('id')->all());
 
-        if ($idsByGroup->isEmpty() && empty($destinationIds)) {
+        $hasOtherCriteria = $this->duration_days || $this->physical_rating || $this->tour_level
+            || ! empty($this->available_months) || ! empty($this->activity_ids);
+
+        if ($idsByGroup->isEmpty() && empty($destinationIds) && ! $hasOtherCriteria) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -60,6 +67,20 @@ class ManagerList extends Model
             if ($destinationIds) {
                 $tours->whereHas('destinations', fn (Builder $destinations) => $destinations->whereIn('destinations.id', $destinationIds));
             }
-        });
+        })
+            ->when($this->duration_days, fn (Builder $tours) => $tours->where('duration_days', $this->duration_days))
+            ->when($this->physical_rating, fn (Builder $tours) => $tours->where('physical_rating', $this->physical_rating))
+            ->when($this->tour_level, fn (Builder $tours) => $tours->where('tour_level', $this->tour_level))
+            ->when(! empty($this->available_months), function (Builder $tours) {
+                $months = array_values(array_unique(array_map('intval', $this->available_months)));
+                $tours->where(function (Builder $monthQuery) use ($months) {
+                    foreach ($months as $month) {
+                        $monthQuery->orWhereJsonContains('available_months', $month)
+                            ->orWhereNull('available_months')
+                            ->orWhere('available_months', '[]');
+                    }
+                });
+            })
+            ->when(! empty($this->activity_ids), fn (Builder $tours) => $tours->whereHas('activities', fn (Builder $activities) => $activities->whereIn('activities.id', $this->activity_ids)));
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ManagerList;
 use App\Models\Page;
 use App\Models\Destination;
+use App\Models\Activity;
 use App\Models\TourCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -90,8 +91,17 @@ class ManagerListController extends Controller
             'introduction' => ['nullable', 'string'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'distinct', 'exists:tour_categories,id'],
+            'group_category' => ['nullable', 'array'],
+            'group_category.*' => ['nullable', 'integer', 'exists:tour_categories,id'],
             'destination_ids' => ['nullable', 'array'],
             'destination_ids.*' => ['integer', 'distinct', 'exists:destinations,id'],
+            'duration_days' => ['nullable', 'integer', 'min:1'],
+            'physical_rating' => ['nullable', Rule::in(['relaxing', 'easy', 'moderate', 'complex', 'super_complex'])],
+            'tour_level' => ['nullable', Rule::in(['budget_camping', 'budget_lodge', 'mid_range', 'luxury'])],
+            'available_months' => ['nullable', 'array'],
+            'available_months.*' => ['integer', 'between:1,12', 'distinct'],
+            'activity_ids' => ['nullable', 'array'],
+            'activity_ids.*' => ['integer', 'distinct', 'exists:activities,id'],
             'page_ids' => ['required_if:content_type,pages', 'array', 'min:1'],
             'page_ids.*' => ['integer', 'distinct', 'exists:pages,id'],
             'faqs' => ['nullable', 'array'],
@@ -106,9 +116,28 @@ class ManagerListController extends Controller
         ], [
         ]);
 
+        foreach (($data['group_category'] ?? []) as $type => $categoryId) {
+            if (! array_key_exists($type, TourCategory::FORM_GROUPS)) {
+                throw ValidationException::withMessages([
+                    "group_category.{$type}" => 'Choose one of the available tour category groups.',
+                ]);
+            }
+            if ($categoryId && ! TourCategory::whereKey($categoryId)->where('type', $type)->exists()) {
+                throw ValidationException::withMessages([
+                    "group_category.{$type}" => 'Choose an option from the matching tour category group.',
+                ]);
+            }
+        }
+
         if (($data['content_type'] ?? null) === 'tours'
+            && empty(array_filter($data['group_category'] ?? []))
             && empty($data['category_ids'])
-            && empty($data['destination_ids'])) {
+            && empty($data['destination_ids'])
+            && empty($data['duration_days'])
+            && empty($data['physical_rating'])
+            && empty($data['tour_level'])
+            && empty($data['available_months'])
+            && empty($data['activity_ids'])) {
             throw ValidationException::withMessages([
                 'category_ids' => 'Choose at least one tour category or destination/park to scope this listing.',
             ]);
@@ -121,8 +150,16 @@ class ManagerListController extends Controller
     {
         $data['order'] = (int) ($data['order'] ?? 0);
         $data['no_robots'] = (bool) ($data['no_robots'] ?? false);
-        $data['category_ids'] = $data['content_type'] === 'tours' ? array_values($data['category_ids'] ?? []) : [];
+        $data['category_ids'] = $data['content_type'] === 'tours'
+            ? array_values(array_unique(array_merge(array_values(array_filter($data['category_ids'] ?? [])), array_values(array_filter($data['group_category'] ?? [])))))
+            : [];
+        unset($data['group_category']);
         $data['destination_ids'] = $data['content_type'] === 'tours' ? array_values($data['destination_ids'] ?? []) : [];
+        $data['duration_days'] = $data['content_type'] === 'tours' ? ($data['duration_days'] ?? null) : null;
+        $data['physical_rating'] = $data['content_type'] === 'tours' ? ($data['physical_rating'] ?? null) : null;
+        $data['tour_level'] = $data['content_type'] === 'tours' ? ($data['tour_level'] ?? null) : null;
+        $data['available_months'] = $data['content_type'] === 'tours' ? array_values($data['available_months'] ?? []) : [];
+        $data['activity_ids'] = $data['content_type'] === 'tours' ? array_values($data['activity_ids'] ?? []) : [];
         $data['page_ids'] = $data['content_type'] === 'pages' ? array_values($data['page_ids'] ?? []) : [];
         $data['faqs'] = collect($data['faqs'] ?? [])
             ->map(fn ($faq) => ['question' => trim((string) ($faq['question'] ?? '')), 'answer' => trim((string) ($faq['answer'] ?? ''))])
@@ -159,6 +196,7 @@ class ManagerListController extends Controller
             'listType' => $managerList->content_type,
             'categoryGroups' => $categoryGroups,
             'destinations' => Destination::orderBy('name')->get(['id', 'name', 'country_code', 'type']),
+            'activities' => Activity::where('is_active', true)->orderBy('order')->orderBy('name')->get(['id', 'name']),
             'pages' => Page::where('status', 'published')->whereNotIn('slug', Page::siteInfoSlugs())->orderBy('title')->get(['id', 'title', 'slug']),
         ];
     }
