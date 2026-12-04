@@ -272,7 +272,8 @@ Route::get('/sitemap.xml', function () {
         abort(404);
     }
     return response(\App\Services\SitemapGenerator::build(), 200)
-        ->header('Content-Type', 'application/xml');
+        ->header('Content-Type', 'application/xml; charset=UTF-8')
+        ->header('Cache-Control', 'no-cache, max-age=0, must-revalidate');
 });
 Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');
 // Public listing of every published standalone page (About, Contact, Terms,

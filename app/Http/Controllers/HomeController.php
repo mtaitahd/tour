@@ -42,9 +42,11 @@ class HomeController extends Controller
                                    ->with('featuredImage')
                                    ->get();
 
+            // Homepage-managed accommodations should not disappear merely because
+            // an admin forgot to tick the separate "featured" flag.
             $accommodations = Accommodation::published()
-                                           ->featured()
                                            ->orderBy('order')
+                                           ->orderBy('name')
                                            ->take(6)
                                            ->get();
 

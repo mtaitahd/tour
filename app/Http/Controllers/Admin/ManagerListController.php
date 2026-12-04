@@ -133,14 +133,11 @@ class ManagerListController extends Controller
 
     private function formData(ManagerList $managerList): array
     {
-        // The four grouped taxonomy rows (country, region, tour type, duration)
-        // live in tour_categories, so the form's multi-select dropdowns tick
-        // them into the same category_ids column the public /collections/{slug}
-        // scope reads. Legacy listing categories are no longer offered here —
-        // the tour form does not assign them anymore either. Rows are offered
+        // Every tour taxonomy, including legacy Listing Categories, lives in
+        // tour_categories and can be used to narrow a collection. Rows are offered
         // regardless of status so an option deactivated after being ticked
         // still shows on edit instead of vanishing.
-        $categoryGroups = collect(TourCategory::FORM_GROUPS)
+        $categoryGroups = collect(TourCategory::FORM_GROUPS + [TourCategory::TYPE_CATEGORY => 'Listing Categories'])
             ->mapWithKeys(fn (string $label, string $type) => [
                 $type => TourCategory::where('type', $type)
                     ->orderBy('order')->orderBy('name')->get(['id', 'name', 'status']),

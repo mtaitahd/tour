@@ -46,7 +46,9 @@ class NavigationMegaMenuService
 
     public function parentLabel(string $key): string
     {
-        return (string) ($this->parentDefinitions()[$key]['label'] ?? $key);
+        $default = (string) ($this->parentDefinitions()[$key]['label'] ?? $key);
+
+        return (string) (\App\Models\Setting::get('nav_label_'.$key) ?: $default);
     }
 
     public function triggerUrl(string $key): ?string

@@ -782,14 +782,28 @@
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
                     </span>
                     <div>
-                        <h3 class="wwgt__visa-title">Tanzania Visa Information</h3>
-                        <p class="wwgt__visa-text">Visa requirements and fees vary by nationality. Travellers should confirm the latest entry requirements through Tanzania’s official immigration website before departure.</p>
+                        <h3 class="wwgt__visa-title">{{ Setting::get('visa_information_title', 'Travel Visa Information') }}</h3>
+                        <p class="wwgt__visa-text">{{ Setting::get('visa_information_text', 'Visa requirements vary by nationality. Check the official immigration website for your destination before travelling.') }}</p>
                     </div>
                 </div>
-                <a class="wwgt__visa-link" href="https://visa.immigration.go.tz/" target="_blank" rel="noopener noreferrer">
-                    Check official visa requirements
+                <a class="wwgt__visa-link" href="{{ Setting::get('visa_information_url', 'https://visa.immigration.go.tz/') }}" target="_blank" rel="noopener noreferrer">
+                    {{ Setting::get('visa_information_link_label', 'Check official visa requirements') }}
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 </a>
+                @php($visaCountryLinks = Setting::json('visa_country_links'))
+                @if(count($visaCountryLinks))
+                    <div class="wwgt__visa-countries">
+                        @foreach($visaCountryLinks as $visaCountry)
+                            @if(!empty($visaCountry['country']) && !empty($visaCountry['url']))
+                                <a class="wwgt__visa-country" href="{{ $visaCountry['url'] }}" target="_blank" rel="noopener noreferrer">
+                                    <strong>{{ $visaCountry['country'] }}</strong>
+                                    @if(!empty($visaCountry['description']))<span>{{ $visaCountry['description'] }}</span>@endif
+                                    <small>{{ ($visaCountry['label'] ?? '') ?: 'Official visa information' }} &rarr;</small>
+                                </a>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </div>
     </section>
@@ -1758,7 +1772,13 @@
         $primaryText = Setting::get('cta_button_text', 'Plan My Safari');
         $wa = Setting::get('whatsapp_number');
         $waLink = $wa ? ('https://wa.me/' . preg_replace('/[^0-9]/', '', $wa)) : '#';
-        $ctaImage = Setting::get('cta_image') ?: asset('public/assets/images/safari-hero.jpg');
+        $ctaImage = Setting::imageUrl('cta_image') ?: asset('public/assets/images/safari-hero.jpg');
+        $ctaEyebrow = Setting::get('cta_eyebrow', 'Plan With Local Specialists');
+        $ctaTrustItems = [
+            Setting::get('cta_trust_1', 'Local specialists'),
+            Setting::get('cta_trust_2', 'Tailor-made trips'),
+            Setting::get('cta_trust_3', 'Fast response'),
+        ];
     @endphp
     <section class="plan-cta" aria-labelledby="planCtaHeading">
         <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
@@ -1800,7 +1820,7 @@
             </div>
 
             <div class="plan-cta__content">
-                <span class="plan-cta__label">Plan With Local Specialists</span>
+                <span class="plan-cta__label">{{ $ctaEyebrow }}</span>
                 <span class="plan-cta__label-line" aria-hidden="true"></span>
                 <h2 class="plan-cta__title" id="planCtaHeading">{{ $ctaTitle }}</h2>
                 <p class="plan-cta__desc">{{ $ctaSubtitle }}</p>
@@ -1811,11 +1831,11 @@
                     </a>
                 </div>
                 <div class="plan-cta__trust">
-                    <span class="plan-cta__trust-item">Local specialists</span>
+                    <span class="plan-cta__trust-item">{{ $ctaTrustItems[0] }}</span>
                     <span class="plan-cta__trust-sep" aria-hidden="true"></span>
-                    <span class="plan-cta__trust-item">Tailor-made trips</span>
+                    <span class="plan-cta__trust-item">{{ $ctaTrustItems[1] }}</span>
                     <span class="plan-cta__trust-sep" aria-hidden="true"></span>
-                    <span class="plan-cta__trust-item">Fast response</span>
+                    <span class="plan-cta__trust-item">{{ $ctaTrustItems[2] }}</span>
                 </div>
             </div>
         </div>

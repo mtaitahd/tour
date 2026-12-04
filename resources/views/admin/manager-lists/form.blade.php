@@ -30,7 +30,7 @@
                     </select>
                 </div>@endforeach
             </div>
-            <small class="text-muted">Hold Ctrl (Cmd on Mac) to pick several options in one list. The public list shows tours matching every group you use — e.g. Country: Tanzania + Tour Type: Private — and any option inside a single group. At least one selection is required.</small>
+            <small class="text-muted">Hold Ctrl (Cmd on Mac) to choose several options in a group. A tour must match each group you select, and can match any selected option inside a group. Use Listing Categories to limit a list to a specific area or park, such as Rubondo Island.</small>
         </div></div>
         @else<div class="row mb-3"><label class="col-md-2 col-form-label">Pages to display *</label><div class="col-md-10">
             <div class="border rounded p-3" style="max-height:240px;overflow:auto">@forelse($pages as $page)<label class="d-block mb-2"><input type="checkbox" name="page_ids[]" value="{{ $page->id }}" @checked(in_array((string) $page->id, $selectedPages, true))> {{ $page->title }} <small class="text-muted">/{{ $page->slug }}</small></label>@empty<p class="text-muted mb-0">No published pages are available.</p>@endforelse</div>

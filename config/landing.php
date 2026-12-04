@@ -25,6 +25,16 @@ return array (
       ),
     ),
   ),
+  'navigation' =>
+  array (
+    'title' => 'Main Navigation',
+    'fields' =>
+    array (
+      'nav_label_kilimanjaro' => array ('label' => 'Kilimanjaro Menu Title', 'type' => 'text', 'default' => 'Kilimanjaro', 'max' => 80),
+      'nav_label_safari' => array ('label' => 'Safari Menu Title', 'type' => 'text', 'default' => 'Safari', 'max' => 80),
+      'nav_label_daytrips' => array ('label' => 'Day Trips Menu Title', 'type' => 'text', 'default' => 'Day Trips', 'max' => 80),
+    ),
+  ),
   'hero' =>
   array (
     'title' => 'Hero',
@@ -282,6 +292,16 @@ Sustainable Tourism',
           1 => 'name',
           2 => 'url',
         ),
+      ),
+      'visa_information_title' => array ('label' => 'Visa Information Title', 'type' => 'text', 'default' => 'Travel Visa Information', 'max' => 160),
+      'visa_information_text' => array ('label' => 'Visa Information Intro', 'type' => 'text', 'default' => 'Visa requirements vary by nationality. Check the official immigration website for your destination before travelling.', 'max' => 1000),
+      'visa_information_link_label' => array ('label' => 'Official Visa Website Link Label', 'type' => 'text', 'default' => 'Check official visa requirements', 'max' => 160),
+      'visa_information_url' => array ('label' => 'Official Visa Website URL', 'type' => 'text', 'default' => 'https://visa.immigration.go.tz/', 'max' => 2048),
+      'visa_country_links' => array (
+        'label' => 'Visa Information by Country',
+        'type' => 'list',
+        'default' => '',
+        'columns' => array ('country', 'description', 'label', 'url'),
       ),
     ),
     'manage' => 'admin.pages.index',
@@ -561,6 +581,7 @@ Sustainable Tourism',
     'title' => 'Plan Your Safari',
     'fields' =>
     array (
+      'cta_eyebrow' => array ('label' => 'CTA Eyebrow', 'type' => 'text', 'default' => 'Plan With Local Specialists', 'max' => 160),
       'cta_title' =>
       array (
         'label' => 'Title',
@@ -585,10 +606,13 @@ Sustainable Tourism',
         'type' => 'text',
         'default' => 'Plan My Safari',
       ),
+      'cta_trust_1' => array ('label' => 'Trust Point 1', 'type' => 'text', 'default' => 'Local specialists', 'max' => 100),
+      'cta_trust_2' => array ('label' => 'Trust Point 2', 'type' => 'text', 'default' => 'Tailor-made trips', 'max' => 100),
+      'cta_trust_3' => array ('label' => 'Trust Point 3', 'type' => 'text', 'default' => 'Fast response', 'max' => 100),
       'cta_image' =>
       array (
         'label' => 'Image',
-        'type' => 'text',
+        'type' => 'image',
         'default' => '',
       ),
     ),
@@ -647,6 +671,7 @@ Sustainable Tourism',
         'type' => 'text',
         'default' => '',
       ),
+      'subscribe_channel_id' => array ('label' => 'YouTube Channel ID (for automatic latest uploads)', 'type' => 'text', 'default' => '', 'max' => 120, 'hint' => 'Paste the channel ID beginning with UC. New uploads and thumbnails will appear automatically; video view counts require a YouTube API key and are omitted.'),
       'social_youtube' =>
       array (
         'label' => 'Social Youtube',
@@ -849,6 +874,8 @@ Sustainable Tourism',
         'type' => 'text',
         'default' => '',
       ),
+      'social_tiktok' => array ('label' => 'Social TikTok', 'type' => 'text', 'default' => '', 'max' => 2048),
+      'social_whatsapp' => array ('label' => 'Social WhatsApp', 'type' => 'text', 'default' => '', 'max' => 2048),
       'partner_logos' =>
       array (
         'label' => 'Partner Logos',

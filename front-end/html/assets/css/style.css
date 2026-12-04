@@ -34351,3 +34351,21 @@ body.td-lock {
   .td-page--tour .td-day__thumbs .td-thumb { aspect-ratio: 4 / 3; border-radius: 8px; }
   .td-page--tour .td-day__more { display: inline-flex; justify-self: start; }
 }
+
+/* Keep the four footer link groups balanced across the same centered content width. */
+.avf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+.avf-logo img { height: 72px; max-width: 190px; object-fit: contain; }
+.avf-copy-logo img { max-height: 48px; width: auto; }
+.wwgt__visa-countries { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.wwgt__visa-country { display: grid; gap: 5px; padding: 14px 16px; border: 1px solid rgba(8,77,42,.14); border-radius: 10px; background: #f8fbf8; color: #33413a; text-decoration: none; }
+.wwgt__visa-country strong { color: #084d2a; }
+.wwgt__visa-country span { color: #6c757d; font-size: 13px; line-height: 1.5; }
+.wwgt__visa-country small { color: #084d2a; font-weight: 700; }
+.wwgt__visa-country:hover { border-color: #0a6635; color: #33413a; }
+@media (max-width: 991.98px) {
+  .avf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575.98px) {
+  .avf-grid { grid-template-columns: 1fr 1fr; gap: 24px 18px; }
+  .avf-logo img { height: 64px; max-width: 170px; }
+}

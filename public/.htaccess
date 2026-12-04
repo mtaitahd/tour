@@ -8,6 +8,9 @@
     # Serve robots.txt from robots.php (auto-generated, no DB needed)
     RewriteRule ^robots\.txt$ robots.php [L]
 
+    # Always build the sitemap from current published content, even if a static export exists.
+    RewriteRule ^sitemap\.xml$ index.php [L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

@@ -6,6 +6,11 @@
 
     $siteName = Setting::get('site_name', 'Afro-Vertex Tours & Safaris');
     $logo     = Setting::logoUrlOrDefault();
+    $parentLabels = [
+        'kilimanjaro' => ['label' => Setting::get('nav_label_kilimanjaro') ?: 'Kilimanjaro', 'url' => route('tours.category', 'kilimanjaro-climbing')],
+        'safari'      => ['label' => Setting::get('nav_label_safari') ?: 'Safari', 'url' => route('tours.index')],
+        'daytrips'    => ['label' => Setting::get('nav_label_daytrips') ?: 'Day Trips', 'url' => route('tours.index')],
+    ];
 
     $wa = Setting::get('whatsapp_number');
     $waDigits = $wa ? preg_replace('/[^0-9]/', '', $wa) : '';
@@ -60,12 +65,6 @@
     // Fallback nav labels for parents with no configured items yet, so the
     // navigation still shows Kilimanjaro / Safari / Day Trips trigger links
     // even before the admin configures any mega-menu entries.
-    $parentLabels = [
-        'kilimanjaro' => ['label' => 'Kilimanjaro', 'url' => route('tours.category', 'kilimanjaro-climbing')],
-        'safari'      => ['label' => 'Safari',      'url' => route('tours.index')],
-        'daytrips'    => ['label' => 'Day Trips',   'url' => route('tours.index')],
-    ];
-
     $badgeClassMap = config('navigation.badge_classes', []);
 @endphp
 

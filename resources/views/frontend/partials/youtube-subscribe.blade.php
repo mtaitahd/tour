@@ -44,12 +44,16 @@
         ],
     ];
 
-    // The setting key is present once the admin has saved the section at least
-    // once. A saved-but-empty list intentionally hides the cards; absent key
-    // means "never edited" and falls back to the defaults.
-    $ytVideos = \App\Models\Setting::get('subscribe_videos') === null
-        ? $ytDefaultVideos
-        : \App\Models\Setting::json('subscribe_videos');
+    // Prefer the public channel RSS feed: new uploads provide their own title,
+    // link, publish date and thumbnail. Manual cards are a fallback if RSS is
+    // unavailable or a Channel ID has not been saved.
+    $ytChannelId = \App\Models\Setting::get('subscribe_channel_id');
+    $ytVideos = $ytChannelId
+        ? app(\App\Services\YouTubeFeedService::class)->latest($ytChannelId)
+        : [];
+    if ($ytVideos === []) {
+        $ytVideos = \App\Models\Setting::json('subscribe_videos');
+    }
 
     /* Hard cap at 3 cards regardless of how many are configured. */
     $ytVideos = array_slice($ytVideos, 0, 3);
@@ -88,7 +92,8 @@
                         </span>
                     </span>
                     <span class="av-yt-card__title">{{ $video['title'] }}</span>
-                    <span class="av-yt-card__meta">{{ $video['views'] }}, {{ $video['when'] }}</span>
+                    @php($videoMeta = implode(' · ', array_filter([$video['views'] ?? '', $video['when'] ?? ''])))
+                    @if($videoMeta)<span class="av-yt-card__meta">{{ $videoMeta }}</span>@endif
                 </a>
             @endforeach
         </div>

@@ -38,7 +38,9 @@ class LandingPageController extends Controller
         abort_unless(is_array($editor), 404);
         $rules = [];
         foreach ($editor['fields'] as $key => $field) {
-            $rules["settings.$key"] = match ($field['type']) {
+            $rules["settings.$key"] = $key === 'visa_information_url'
+                ? ['nullable', 'url', 'max:2048']
+                : match ($field['type']) {
                 'image' => ['nullable', 'integer', Rule::exists('media', 'id')],
                 'list' => ['nullable', 'array', 'max:100'],
                 'checkbox' => ['nullable', 'boolean'],
@@ -49,7 +51,9 @@ class LandingPageController extends Controller
                 foreach ($field['columns'] as $column) {
                     $rules["settings.$key.*.$column"] = str_ends_with($column, '_image_id')
                         ? ['nullable', 'integer', Rule::exists('media', 'id')]
-                        : ['nullable', 'string', 'max:20000'];
+                        : ($key === 'visa_country_links' && $column === 'url'
+                            ? ['nullable', 'url', 'max:2048']
+                            : ['nullable', 'string', 'max:20000']);
                 }
             }
         }

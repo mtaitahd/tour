@@ -56,6 +56,8 @@
         ['label' => 'YouTube',  'url' => Setting::get('social_youtube'),   'icon' => 'bi-youtube'],
         ['label' => 'X',        'url' => Setting::get('social_twitter'),   'icon' => 'bi-twitter-x'],
         ['label' => 'LinkedIn', 'url' => Setting::get('social_linkedin'),  'icon' => 'bi-linkedin'],
+        ['label' => 'TikTok', 'url' => Setting::get('social_tiktok'), 'icon' => 'bi-tiktok'],
+        ['label' => 'WhatsApp', 'url' => Setting::get('social_whatsapp'), 'icon' => 'bi-whatsapp'],
     ])->filter(fn($s) => !empty($s['url']));
 
     // ---- Currency (single currency supported) ----
