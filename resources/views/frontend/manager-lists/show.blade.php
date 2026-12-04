@@ -339,7 +339,7 @@
                         <div class="sfb-empty-results"><h2>{{ ($isTourList && request()->query()) || ($isPageList && $hasPageFilters) ? 'No ' . ($isTourList ? 'tours' : 'pages') . ' found matching your filters.' : 'No ' . ($isTourList ? 'tours' : 'pages') . ' are available in this listing yet.' }}</h2><p>{{ ($isTourList && request()->query()) || ($isPageList && $hasPageFilters) ? 'Try clearing one or more filters to see more results.' : 'Please check back soon.' }}</p>@if(($isTourList && request()->query()) || ($isPageList && $hasPageFilters))<a href="{{ request()->url() }}">Clear All Filters</a>@endif</div>
                     @endforelse
                 </div>
-                <div class="sfb-pagination" aria-label="Tour and page results pagination">{{ $items->links() }}</div>
+                @include('frontend.tours.partials.pagination', ['paginator' => $items, 'paginationLabel' => 'Collection results pages'])
             </main>
         </div>
     </div>

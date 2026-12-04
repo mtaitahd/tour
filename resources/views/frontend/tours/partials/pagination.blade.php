@@ -20,7 +20,7 @@
 @endphp
 
 @if ($paginator->hasPages())
-    <nav class="sfb-pagination" aria-label="Tour results pages">
+    <nav class="sfb-pagination" aria-label="{{ $paginationLabel ?? 'Listing results pages' }}">
         @if ($paginator->onFirstPage())
             <span class="sfb-page-btn sfb-page-btn--wide is-disabled" aria-disabled="true">
                 <span class="sfb-page-arrow" aria-hidden="true">&lsaquo;</span>
