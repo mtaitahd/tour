@@ -43,20 +43,33 @@ class AppServiceProvider extends ServiceProvider
 
             // Override for specific routes/pages
             if (request()->routeIs('blog.index')) {
-                $meta['title'] = 'Blog & Travel Stories | Afro-Vertex Tours & Safaris';
-                $meta['description'] = 'Read our latest travel stories, safari tips, Kilimanjaro climbing guides, Zanzibar beach advice, and more.';
+                $meta['title'] = Setting::get('blog_meta_title') ?: 'Blog & Travel Stories | Afro-Vertex Tours & Safaris';
+                $meta['description'] = Setting::get('blog_meta_description') ?: 'Read our latest travel stories, safari tips, Kilimanjaro climbing guides, Zanzibar beach advice, and more.';
                 $meta['keywords'] = 'travel blog, safari tips, kilimanjaro guide, tanzania travel, africa adventures';
                 $meta['canonical']   = route('blog.index'); // always point to clean /blog
             } elseif (request()->routeIs('tours.index')) {
-                $meta['title'] = ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages') . ' | Afro-Vertex Tours & Safaris';
-                $meta['description'] = 'Explore our wide range of Africa safaris, Kilimanjaro climbs, Zanzibar beaches, and group departures.';
+                $activeCategory = request()->route('categorySlug')
+                    ? TourCategory::where('slug', request()->route('categorySlug'))->first()
+                    : (request()->filled('category') ? TourCategory::where('slug', request('category'))->first() : null);
+                if ($activeCategory) {
+                    $meta['title'] = $activeCategory->meta_title ?: ($activeCategory->name . ' Tours | Afro-Vertex Tours & Safaris');
+                    $meta['description'] = $activeCategory->meta_description ?: ($activeCategory->description ?: 'Explore ' . $activeCategory->name . ' tours and safaris with Afro-Vertex Tours & Safaris.');
+                } else {
+                    $meta['title'] = Setting::get('tours_meta_title') ?: (ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages') . ' | Afro-Vertex Tours & Safaris');
+                $meta['description'] = Setting::get('tours_meta_description') ?: 'Explore our wide range of Africa safaris, Kilimanjaro climbs, Zanzibar beaches, and group departures.';
+                }
                 $meta['keywords'] = 'africa safaris, kilimanjaro trekking, zanzibar tours, tanzania travel packages';
                 $meta['canonical']   = route('tours.index');
             } elseif (request()->routeIs('destinations.index')) {
-                $meta['title'] = 'Destinations | Afro-Vertex Tours & Safaris';
-                $meta['description'] = 'Discover East Africa’s most breathtaking destinations – Serengeti, Ngorongoro, Zanzibar, Kilimanjaro, and more.';
+                $meta['title'] = Setting::get('destinations_meta_title') ?: 'Destinations | Afro-Vertex Tours & Safaris';
+                $meta['description'] = Setting::get('destinations_meta_description') ?: 'Discover East Africa\'s most breathtaking destinations - Serengeti, Ngorongoro, Zanzibar, Kilimanjaro, and more.';
                 $meta['keywords'] = 'serengeti national park, ngorongoro crater, zanzibar islands, kilimanjaro, east africa destinations';
                 $meta['canonical']   = route('destinations.index');
+            } elseif (request()->routeIs('accommodations.index')) {
+                $meta['title'] = Setting::get('accommodations_meta_title') ?: 'Accommodations | Afro-Vertex Tours & Safaris';
+                $meta['description'] = Setting::get('accommodations_meta_description') ?: 'Explore handpicked lodges, camps and hotels for your East Africa safari with Afro-Vertex Tours & Safaris.';
+                $meta['keywords'] = 'Tanzania safari lodges, camps, hotels, East Africa accommodation';
+                $meta['canonical'] = route('accommodations.index');
             } elseif (request()->routeIs('pages.index')) {
                 // Title follows the same setting the on-page H1 uses (Admin →
                 // Website Content → Listing Titles) so the browser tab cannot

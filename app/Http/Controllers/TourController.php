@@ -417,7 +417,7 @@ class TourController extends Controller
             'durationCounts', 'priceMin', 'priceMax',
             'avgRating', 'reviewCount', 'tourRatings',
             'faqs', 'faqExpert', 'totalPublishedTours', 'fromPrices', 'activities', 'startingPoints'
-        ));
+        ))->with('tourCategory', $activeCategory);
     }
 
     /**

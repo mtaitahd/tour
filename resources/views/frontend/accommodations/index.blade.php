@@ -1,18 +1,13 @@
 @extends('frontend.layouts.app')
 
-@section('title', 'Accommodations | Afro-Vertex Tours & Safaris')
-@section('extra-head')
-    <meta name="description" content="Browse every boutique lodge, tented camp, and beach resort handpicked by Afro-Vertex Tours & Safaris. Comfort, character, and a front-row seat to the wild.">
-    <meta name="keywords" content="east africa accommodation, safari lodges, tented camps, beach resorts, tanzania hotels, kenya safari lodges, zanzibar resorts">
-@endsection
-
 @section('page-content')
     <!-- Breadcrumb -->
     <div class="breadcrumb-bar breadcrumb-bg-02 text-center">
         <div class="container">
             <div class="row">
                 <div class="col-md-12 col-12">
-                    <h1 class="breadcrumb-title mb-2">All Accommodations</h1>
+                    <h1 class="breadcrumb-title mb-2">{{ \App\Models\Setting::get('accommodations_page_heading', 'All Accommodations') }}</h1>
+                    <p class="text-white mb-0">{{ \App\Models\Setting::get('accommodations_page_intro', 'Browse handpicked lodges, camps and hotels for your East Africa safari.') }}</p>
                     <nav aria-label="breadcrumb">
                         <ol class="breadcrumb justify-content-center mb-0">
                             <li class="breadcrumb-item"><a href="{{ route('home') }}"><i class="isax isax-home5"></i></a></li>

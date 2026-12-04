@@ -25,10 +25,10 @@
 
     $mainTitle = $pageSubject !== 'African'
         ? $pageSubject . ' Safari Tours & Holidays'
-        : ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages');
+        : (Setting::get('tours_page_heading') ?: ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages'));
     $introSource = $headerDestination?->description
         ?? $activeCategory?->description
-        ?? ListingTitles::intro('tours_listing_intro');
+        ?? (Setting::get('tours_page_intro') ?: ListingTitles::intro('tours_listing_intro'));
     $introText = $introSource
         ? Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags($introSource))), 540)
         : 'Compare handcrafted safari tours, wildlife holidays, mountain adventures and beach escapes across East Africa. Use the filters to narrow the route, travel style, comfort level and price that fit your trip.';

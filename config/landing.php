@@ -3,7 +3,7 @@
 return array (
   'seo' =>
   array (
-    'title' => 'Homepage SEO',
+    'title' => 'Page SEO Settings',
     'fields' =>
     array (
       'home_meta_title' =>
@@ -22,6 +22,62 @@ return array (
         'blank_uses_default' => true,
         'max' => 1000,
         'hint' => 'A short summary of the homepage for search engines and link previews.',
+      ),
+      'accommodations_meta_title' => array (
+        'label' => 'Accommodations Page SEO Title', 'type' => 'text', 'default' => '', 'max' => 255,
+        'hint' => 'SEO title for /accommodations.',
+      ),
+      'accommodations_meta_description' => array (
+        'label' => 'Accommodations Page Meta Description', 'type' => 'textarea', 'default' => '', 'max' => 1000,
+        'hint' => 'Search summary for /accommodations.',
+      ),
+      'destinations_meta_title' => array (
+        'label' => 'Destinations Page SEO Title', 'type' => 'text', 'default' => '', 'max' => 255,
+        'hint' => 'SEO title for /destinations.',
+      ),
+      'destinations_meta_description' => array (
+        'label' => 'Destinations Page Meta Description', 'type' => 'textarea', 'default' => '', 'max' => 1000,
+        'hint' => 'Search summary for /destinations.',
+      ),
+      'tours_meta_title' => array (
+        'label' => 'Tours Page SEO Title', 'type' => 'text', 'default' => '', 'max' => 255,
+        'hint' => 'SEO title for /tours.',
+      ),
+      'tours_meta_description' => array (
+        'label' => 'Tours Page Meta Description', 'type' => 'textarea', 'default' => '', 'max' => 1000,
+        'hint' => 'Search summary for /tours.',
+      ),
+      'blog_meta_title' => array (
+        'label' => 'Blog Page SEO Title', 'type' => 'text', 'default' => '', 'max' => 255,
+        'hint' => 'SEO title for /blog.',
+      ),
+      'blog_meta_description' => array (
+        'label' => 'Blog Page Meta Description', 'type' => 'textarea', 'default' => '', 'max' => 1000,
+        'hint' => 'Search summary for /blog.',
+      ),
+      'accommodations_page_heading' => array (
+        'label' => 'Accommodations Page Heading', 'type' => 'text', 'default' => 'All Accommodations', 'max' => 255,
+      ),
+      'accommodations_page_intro' => array (
+        'label' => 'Accommodations Page Description', 'type' => 'textarea', 'default' => 'Browse every boutique lodge, tented camp, and beach resort handpicked by Afro-Vertex Tours & Safaris.', 'max' => 1000,
+      ),
+      'destinations_page_heading' => array (
+        'label' => 'Destinations Page Heading', 'type' => 'text', 'default' => 'Destinations in East Africa', 'max' => 255,
+      ),
+      'destinations_page_intro' => array (
+        'label' => 'Destinations Page Description', 'type' => 'textarea', 'default' => 'Explore the most stunning destinations in Tanzania, Kenya, Uganda and Rwanda - from Serengeti safaris and Ngorongoro craters to Kilimanjaro climbs, Zanzibar beaches and gorilla trekking in Bwindi.', 'max' => 2000,
+      ),
+      'tours_page_heading' => array (
+        'label' => 'Tours Page Heading', 'type' => 'text', 'default' => 'Our Best All Tours & Safaris Packages', 'max' => 255,
+      ),
+      'tours_page_intro' => array (
+        'label' => 'Tours Page Description', 'type' => 'textarea', 'default' => 'Compare handcrafted safari tours, wildlife holidays, mountain adventures and beach escapes across East Africa.', 'max' => 2000,
+      ),
+      'blog_page_heading' => array (
+        'label' => 'Blog Page Heading', 'type' => 'text', 'default' => 'Blog & Travel Stories', 'max' => 255,
+      ),
+      'blog_page_intro' => array (
+        'label' => 'Blog Page Description', 'type' => 'textarea', 'default' => 'Read our latest travel stories, safari tips, Kilimanjaro climbing guides, Zanzibar beach advice, and more.', 'max' => 2000,
       ),
     ),
   ),

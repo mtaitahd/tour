@@ -1,6 +1,7 @@
 @extends('frontend.layouts.app')
 
 @php
+    use App\Models\Setting;
     use Illuminate\Support\Str;
 
     $countryNames = [
@@ -28,10 +29,10 @@
     } elseif ($selectedType) {
         $mainTitle = $typeLabel($selectedType) . ' Destinations';
     } else {
-        $mainTitle = 'Destinations in East Africa';
+        $mainTitle = Setting::get('destinations_page_heading', 'Destinations in East Africa');
     }
 
-    $introText = 'Explore the most stunning destinations in Tanzania, Kenya, Uganda and Rwanda — from Serengeti safaris and Ngorongoro craters to Kilimanjaro climbs, Zanzibar beaches and gorilla trekking in Bwindi.';
+    $introText = Setting::get('destinations_page_intro', 'Explore the most stunning destinations in Tanzania, Kenya, Uganda and Rwanda - from Serengeti safaris and Ngorongoro craters to Kilimanjaro climbs, Zanzibar beaches and gorilla trekking in Bwindi.');
 
     $hasSelectedFilters = request()->filled('country')
         || request()->filled('type')

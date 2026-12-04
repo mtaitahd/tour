@@ -8,7 +8,8 @@
         <div class="container">
             <div class="row">
                 <div class="col-md-12 col-12">
-                    <h2 class="breadcrumb-title mb-2">Blog List</h2>
+                    <h2 class="breadcrumb-title mb-2">{{ \App\Models\Setting::get('blog_page_heading', 'Blog & Travel Stories') }}</h2>
+                    <p class="text-white mb-0">{{ \App\Models\Setting::get('blog_page_intro', 'Read our latest travel stories, safari tips, Kilimanjaro climbing guides, Zanzibar beach advice, and more.') }}</p>
                     <nav aria-label="breadcrumb">
                         <ol class="breadcrumb justify-content-center mb-0">
                             <li class="breadcrumb-item"><a href="{{ route('home') }}"><i class="isax isax-home5"></i></a></li>
