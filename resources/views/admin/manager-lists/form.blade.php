@@ -53,7 +53,16 @@
         <div class="row mb-3"><label class="col-md-2 col-form-label">Tour Categories</label><div class="col-md-10">
             <div class="row g-3">
                 @foreach(\App\Models\TourCategory::FORM_GROUPS as $type => $label)
-                    <div class="col-md-6 col-xl-3"><label class="form-label fw-semibold">{{ $label }}</label><select name="group_category[{{ $type }}]" class="form-select"><option value="">Select {{ $label }}</option>@foreach($categoryGroups[$type] ?? [] as $category)<option value="{{ $category->id }}" @selected((string) $selectedCategoryByType->get($type) === (string) $category->id)>{{ $category->name }}</option>@endforeach</select></div>
+                    <div class="col-md-6 col-xl-3">
+                        <label class="form-label fw-semibold">{{ $label }}</label>
+                        <div class="input-group">
+                            <select name="group_category[{{ $type }}]" class="form-select">
+                                <option value="">Select {{ $label }}</option>
+                                @foreach($categoryGroups[$type] ?? [] as $category)<option value="{{ $category->id }}" @selected((string) $selectedCategoryByType->get($type) === (string) $category->id)>{{ $category->name }}</option>@endforeach
+                            </select>
+                            <button type="button" class="btn btn-outline-primary" data-list-add-category="{{ $type }}" data-list-add-label="Add {{ $label }}" title="Add {{ $label }}"><i class="bi bi-plus-circle"></i></button>
+                        </div>
+                    </div>
                 @endforeach
                 <div class="col-md-6 col-xl-3"><label class="form-label fw-semibold">Physical Rating</label><select name="physical_rating" class="form-select"><option value="">Any rating</option>@foreach(['relaxing'=>'Relaxing','easy'=>'Easy','moderate'=>'Moderate','complex'=>'Complex','super_complex'=>'Super Complex'] as $value=>$label)<option value="{{ $value }}" @selected(old('physical_rating', $managerList->physical_rating) === $value)>{{ $label }}</option>@endforeach</select></div>
                 <div class="col-md-6 col-xl-3"><label class="form-label fw-semibold">Tour Level</label><select name="tour_level" class="form-select"><option value="">Any level</option>@foreach(['budget_camping'=>'Camping','budget_lodge'=>'Budget','mid_range'=>'Mid-Range','luxury'=>'Luxury'] as $value=>$label)<option value="{{ $value }}" @selected(old('tour_level', $managerList->tour_level) === $value)>{{ $label }}</option>@endforeach</select></div>
@@ -87,6 +96,17 @@
         <div class="form-check mb-4"><input type="hidden" name="no_robots" value="0"><input class="form-check-input" type="checkbox" name="no_robots" value="1" id="no-robots" @checked(old('no_robots', $managerList->no_robots))><label class="form-check-label" for="no-robots">Keep this listing out of search engines</label></div>
         <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">{{ $editing ? 'Save List' : 'Create List' }}</button><a class="btn btn-outline-secondary" href="{{ $listType === 'tours' ? route('admin.manager-lists.tours') : route('admin.manager-lists.pages') }}">Cancel</a></div>
     </form>
+    @if($listType === 'tours')
+    <div class="modal fade" id="listingQuickAddCategoryModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <form id="listingQuickAddCategoryForm">
+                <div class="modal-header"><h5 class="modal-title" id="listingQuickAddCategoryTitle">Add Category</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body"><input type="hidden" id="listingQuickAddCategoryType"><label class="form-label fw-semibold">Name <span class="text-danger">*</span></label><input type="text" id="listingQuickAddCategoryName" class="form-control" required maxlength="255" placeholder="Enter a name" autocomplete="off"><div class="text-danger small mt-1" id="listingQuickAddCategoryError" hidden></div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="listingQuickAddCategorySubmit"><span class="spinner-border spinner-border-sm me-1" hidden></span>Add</button></div>
+            </form>
+        </div></div>
+    </div>
+    @endif
 </div></div></section>
 <template id="faq-template"><div class="border rounded p-3 mb-3 faq-row"><div class="d-flex justify-content-between"><strong>FAQ</strong><button class="btn btn-sm btn-outline-danger remove-faq" type="button">Remove</button></div><div class="mt-2"><label class="form-label">Question</label><input class="form-control" data-name="question" maxlength="500"></div><div class="mt-2"><label class="form-label">Answer</label><textarea class="form-control" data-name="answer" rows="3"></textarea></div></div></template>
 <script>
@@ -113,6 +133,63 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     bindSelectAll('[data-select-all-list-months]', 'input[name="available_months[]"]');
     bindSelectAll('[data-select-all-list-activities]', 'input[name="activity_ids[]"]');
+
+    const modalElement = document.getElementById('listingQuickAddCategoryModal');
+    const quickAddForm = document.getElementById('listingQuickAddCategoryForm');
+    if (modalElement && quickAddForm) {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        const typeInput = document.getElementById('listingQuickAddCategoryType');
+        const nameInput = document.getElementById('listingQuickAddCategoryName');
+        const title = document.getElementById('listingQuickAddCategoryTitle');
+        const error = document.getElementById('listingQuickAddCategoryError');
+        const submit = document.getElementById('listingQuickAddCategorySubmit');
+        const spinner = submit.querySelector('.spinner-border');
+
+        document.querySelectorAll('[data-list-add-category]').forEach(button => {
+            button.addEventListener('click', () => {
+                typeInput.value = button.dataset.listAddCategory;
+                title.textContent = button.dataset.listAddLabel;
+                nameInput.value = '';
+                error.hidden = true;
+                error.textContent = '';
+                modal.show();
+                setTimeout(() => nameInput.focus(), 200);
+            });
+        });
+
+        quickAddForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            error.hidden = true;
+            spinner.hidden = false;
+            submit.disabled = true;
+            try {
+                const token = document.querySelector('#manager-list-form input[name="_token"]')?.value || '';
+                const response = await fetch('{{ route('admin.tour-categories.quick-add') }}', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
+                    body: JSON.stringify({type: typeInput.value, name: nameInput.value})
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    error.textContent = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'Could not add this category.');
+                    error.hidden = false;
+                    return;
+                }
+                const select = document.querySelector('select[name="group_category[' + typeInput.value + ']"]');
+                if (select) {
+                    const option = new Option(data.name, data.id, true, true);
+                    select.add(option);
+                }
+                modal.hide();
+            } catch (e) {
+                error.textContent = 'Network error. Please try again.';
+                error.hidden = false;
+            } finally {
+                spinner.hidden = true;
+                submit.disabled = false;
+            }
+        });
+    }
 });
 </script>
 @endsection
