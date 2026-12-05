@@ -2,6 +2,7 @@
 @section('title', 'Add Mega Nav Item')
 
 @section('content')
+  @php($parentMenuNames = collect($parents)->pluck('label')->implode(' / '))
   <div class="pagetitle">
     <h1>Add Mega Nav Item</h1>
     <nav>
@@ -31,7 +32,7 @@
               </div>
             @endif
 
-            <form method="POST" action="{{ route('admin.mega-nav.store') }}">
+            <form method="POST" action="{{ route('admin.mega-nav.store') }}" autocomplete="off">
               @csrf
 
               <div class="row mb-3">
@@ -45,7 +46,7 @@
                       </option>
                     @endforeach
                   </select>
-                  <small class="text-muted">The top-level menu this item appears under (Kilimanjaro / Safari / Day Trips).</small>
+                  <small class="text-muted">Choose the current top-level menu: {{ $parentMenuNames }}.</small>
                 </div>
               </div>
 
@@ -53,7 +54,7 @@
                 <label class="col-sm-2 col-form-label">Left Panel Title <span class="text-danger">*</span></label>
                 <div class="col-sm-10">
                   <input type="text" name="menu_label" class="form-control" maxlength="120" required
-                         placeholder="e.g. 4-Day Tanzania Safari"
+                         placeholder="Enter the menu item name"
                          value="{{ old('menu_label') }}">
                   <small class="text-muted">Shown in the left column of the mega menu.</small>
                 </div>
@@ -63,7 +64,7 @@
                 <label class="col-sm-2 col-form-label">Middle Heading <span class="text-danger">*</span></label>
                 <div class="col-sm-10">
                   <input type="text" name="heading" class="form-control" maxlength="255" required
-                         placeholder="e.g. 4-Day Tanzania Safari"
+                         placeholder="Enter the heading"
                          value="{{ old('heading') }}">
                   <small class="text-muted">The heading shown at the top of the middle column.</small>
                 </div>
@@ -73,7 +74,7 @@
                 <label class="col-sm-2 col-form-label">Short Description <span class="text-danger">*</span></label>
                 <div class="col-sm-10">
                   <textarea name="short_description" class="form-control" rows="3" maxlength="500" required
-                            placeholder="A short description shown in the middle column.">{{ old('short_description') }}</textarea>
+                            placeholder="Write a short description for this menu item.">{{ old('short_description') }}</textarea>
                 </div>
               </div>
 
@@ -81,7 +82,7 @@
                 <label class="col-sm-2 col-form-label">Link URL <span class="text-danger">*</span></label>
                 <div class="col-sm-10">
                   <input type="url" name="button_url_override" class="form-control" maxlength="2048" required
-                         placeholder="https://www.afrovertex.com/tours/..."
+                         placeholder="Enter the destination URL"
                          value="{{ old('button_url_override') }}">
                   <small class="text-muted">Where this item links to, e.g. a tour page.</small>
                 </div>
@@ -91,7 +92,7 @@
                 <label class="col-sm-2 col-form-label">CTA Button Label</label>
                 <div class="col-sm-10">
                   <input type="text" name="button_label" class="form-control" maxlength="120"
-                         placeholder="e.g. View This Tour"
+                         placeholder="Enter button text (optional)"
                          value="{{ old('button_label') }}">
                   <small class="text-muted">Defaults to "Read More" if left blank.</small>
                 </div>
@@ -113,7 +114,7 @@
                 <label class="col-sm-2 col-form-label">Badge</label>
                 <div class="col-sm-10">
                   <input type="text" name="badge_text" class="form-control" maxlength="40"
-                         placeholder="e.g. Popular, New, Free PDF"
+                         placeholder="Enter a badge (optional)"
                          value="{{ old('badge_text') }}">
                   <small class="text-muted">Optional small pill shown next to the title.</small>
                 </div>

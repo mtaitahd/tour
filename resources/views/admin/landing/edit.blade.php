@@ -36,15 +36,20 @@
               @elseif($field['type'] === 'checkbox')
                 <input type="checkbox" id="landing-{{ $key }}" name="settings[{{ $key }}]" value="1" @checked($value)>
               @elseif($field['type'] === 'list')
-                @php($rows = old("settings.$key", $section === 'atlas' && $key === 'landing_atlas_countries' ? $field['rows'] : \App\Models\Setting::json($key, $field['rows'] ?? \App\Support\LandingDefaults::rows($field['defaults'] ?? $key))))
-                <div data-landing-list data-next-index="{{ count($rows) }}">
-                  <div data-rows>
+                @php
+                  $isPhotoGallery = $section === 'gallery' && $key === 'landing_gallery_photos';
+                  $savedRows = \App\Models\Setting::json($key, $field['rows'] ?? \App\Support\LandingDefaults::rows($field['defaults'] ?? $key));
+                  $rows = old("settings.$key", $isPhotoGallery && empty($savedRows) ? ($field['rows'] ?? []) : ($section === 'atlas' && $key === 'landing_atlas_countries' ? $field['rows'] : $savedRows));
+                @endphp
+                <div data-list-root @if($isPhotoGallery)data-gallery-list @else data-landing-list @endif data-next-index="{{ count($rows) }}">
+                  <div data-rows @if($isPhotoGallery)class="row row-cols-1 row-cols-xl-2 g-3"@endif>
                     @foreach($rows as $index => $row)
-                      @include('admin.landing.row', ['rowIndex' => $index])
+                      @include($isPhotoGallery ? 'admin.landing.gallery-row' : 'admin.landing.row', ['rowIndex' => $index])
                     @endforeach
                   </div>
-                  <template>@include('admin.landing.row', ['rowIndex' => '__ROW__', 'row' => []])</template>
-                  <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>Add Item</button>
+                  <template>@include($isPhotoGallery ? 'admin.landing.gallery-row' : 'admin.landing.row', ['rowIndex' => '__ROW__', 'row' => []])</template>
+                  <button type="button" class="btn btn-sm btn-outline-primary mt-3" data-add-row><i class="bi bi-plus-circle me-1"></i>{{ $isPhotoGallery ? 'Add Gallery Photo' : 'Add Item' }}</button>
+                  @if($isPhotoGallery)<p class="small text-muted mt-2 mb-0">Each card is one homepage gallery photo. Replace its image or remove the card; the number shows its display order.</p>@endif
                 </div>
               @else
                 <textarea class="form-control" rows="3" id="landing-{{ $key }}" name="settings[{{ $key }}]" @if(isset($field['max'])) maxlength="{{ $field['max'] }}" @endif>{{ $value }}</textarea>
@@ -63,15 +68,27 @@
 document.addEventListener('click', event => {
     const add = event.target.closest('[data-add-row]');
     if (add) {
-        const list = add.closest('[data-landing-list]');
+        const list = add.closest('[data-list-root]');
         const index = Number(list.dataset.nextIndex);
         list.dataset.nextIndex = index + 1;
         const holder = document.createElement('div');
         holder.innerHTML = list.querySelector('template').innerHTML.replaceAll('__ROW__', index);
         list.querySelector('[data-rows]').append(...holder.childNodes);
+        renumberGalleryRows(list);
     }
     const remove = event.target.closest('[data-remove-row]');
-    if (remove) remove.closest('[data-row]').remove();
+    if (remove) {
+        const list = remove.closest('[data-list-root]');
+        remove.closest('[data-row]').remove();
+        if (list) renumberGalleryRows(list);
+    }
 });
+
+function renumberGalleryRows(list) {
+    if (!list?.hasAttribute('data-gallery-list')) return;
+    list.querySelectorAll('[data-gallery-number]').forEach((label, index) => {
+        label.textContent = `Gallery Photo #${index + 1}`;
+    });
+}
 </script>
 @endpush

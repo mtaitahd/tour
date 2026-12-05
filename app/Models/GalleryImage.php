@@ -21,6 +21,46 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  */
 class GalleryImage extends Media
 {
+    /** Return a requested conversion only if it was actually generated. */
+    public function urlForConversion(string $conversion = ''): string
+    {
+        return $conversion !== '' && $this->hasGeneratedConversion($conversion)
+            ? $this->getUrl($conversion)
+            : $this->getUrl();
+    }
+
+    /** Return a thumbnail URL only when the conversion file really exists. */
+    public function thumbnailUrl(): string
+    {
+        foreach (['thumb-webp', 'thumb'] as $conversion) {
+            if ($this->hasGeneratedConversion($conversion)) {
+                return $this->urlForConversion($conversion);
+            }
+        }
+
+        return $this->getUrl();
+    }
+
+    /** Return a medium preview URL, falling back to an existing original image. */
+    public function safePreviewUrl(): string
+    {
+        foreach (['medium-webp', 'medium'] as $conversion) {
+            if ($this->hasGeneratedConversion($conversion)) {
+                return $this->urlForConversion($conversion);
+            }
+        }
+
+        return $this->getUrl();
+    }
+
+    /** Return the large WebP conversion only when it was generated. */
+    public function largeUrl(): string
+    {
+        return $this->hasGeneratedConversion('large-webp')
+            ? $this->urlForConversion('large-webp')
+            : $this->safePreviewUrl();
+    }
+
     // Relationship: the admin user who uploaded this image (see the uploaded_by column).
     // Every gallery image is verifiably an admin upload — this lets the admin UI show
     // and filter by who added it.

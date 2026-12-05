@@ -20,9 +20,10 @@ class LandingPageController extends Controller
         if ($section === 'atlas') {
             $sections[$section]['fields']['landing_atlas_countries']['rows'] = \App\Support\HomepageAtlas::countries();
         }
-        if ($section === 'gallery' && Setting::get('landing_gallery_photos') === null) {
+        $gallerySelection = Setting::where('key', 'landing_gallery_photos')->first();
+        if ($section === 'gallery' && (! $gallerySelection || trim((string) $gallerySelection->value) === '')) {
             $homepage = app(\App\Http\Controllers\HomeController::class)->index()->getData();
-            $sections[$section]['fields']['landing_gallery_photos']['rows'] = $homepage['galleryImages'];
+            $sections[$section]['fields']['landing_gallery_photos']['rows'] = $homepage['galleryImages'] ?? [];
         }
 
         return view('admin.landing.edit', [

@@ -36,7 +36,14 @@ class NavigationMegaMenuService
     /** All configured top-level parents (config/navigation.php). */
     public function parentDefinitions(): array
     {
-        return (array) config('navigation.parent_menus', []);
+        $definitions = (array) config('navigation.parent_menus', []);
+
+        foreach ($definitions as $key => &$definition) {
+            $definition['label'] = (string) (\App\Models\Setting::get('nav_label_'.$key) ?: ($definition['label'] ?? $key));
+        }
+        unset($definition);
+
+        return $definitions;
     }
 
     public function isDefinedParent(string $key): bool
@@ -48,7 +55,7 @@ class NavigationMegaMenuService
     {
         $default = (string) ($this->parentDefinitions()[$key]['label'] ?? $key);
 
-        return (string) (\App\Models\Setting::get('nav_label_'.$key) ?: $default);
+        return $default;
     }
 
     public function triggerUrl(string $key): ?string

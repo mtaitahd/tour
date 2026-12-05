@@ -2,6 +2,7 @@
 @section('title', 'Edit Mega Nav Item')
 
 @section('content')
+  @php($parentMenuNames = collect($parents)->pluck('label')->implode(' / '))
   <div class="pagetitle">
     <h1>Edit Mega Nav Item</h1>
     <nav>
@@ -46,7 +47,7 @@
                       </option>
                     @endforeach
                   </select>
-                  <small class="text-muted">The top-level menu this item appears under (Kilimanjaro / Safari / Day Trips).</small>
+                  <small class="text-muted">Choose the current top-level menu: {{ $parentMenuNames }}.</small>
                 </div>
               </div>
 

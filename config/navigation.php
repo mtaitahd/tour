@@ -31,6 +31,12 @@ return [
             'params'         => [],
             'active_routes'  => [],
         ],
+        'our_contacts' => [
+            'label'          => 'Our Contacts',
+            'route'          => 'page.show',
+            'params'         => ['contact'],
+            'active_routes'  => [],
+        ],
     ],
 
     /*

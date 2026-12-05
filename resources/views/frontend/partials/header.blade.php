@@ -6,11 +6,13 @@
 
     $siteName = Setting::get('site_name', 'Afro-Vertex Tours & Safaris');
     $logo     = Setting::logoUrlOrDefault();
-    $parentLabels = [
-        'kilimanjaro' => ['label' => Setting::get('nav_label_kilimanjaro') ?: 'Kilimanjaro', 'url' => route('tours.category', 'kilimanjaro-climbing')],
-        'safari'      => ['label' => Setting::get('nav_label_safari') ?: 'Safari', 'url' => route('tours.index')],
-        'daytrips'    => ['label' => Setting::get('nav_label_daytrips') ?: 'Day Trips', 'url' => route('tours.index')],
-    ];
+    $navigationService = app(\App\Services\NavigationMegaMenuService::class);
+    $parentLabels = collect($navigationService->parentDefinitions())
+        ->mapWithKeys(fn ($definition, $key) => [$key => [
+            'label' => $definition['label'],
+            'url' => route($definition['route'], $definition['params'] ?? []),
+        ]])
+        ->all();
 
     $wa = Setting::get('whatsapp_number');
     $waDigits = $wa ? preg_replace('/[^0-9]/', '', $wa) : '';
@@ -57,7 +59,7 @@
        item updates title, description, CTA and image without a reload.
        ══════════════════════════════════════════════════════════════ */
     try {
-        $megaMenu = app(\App\Services\NavigationMegaMenuService::class)->frontendData();
+        $megaMenu = $navigationService->frontendData();
     } catch (\Throwable $e) {
         $megaMenu = [];
     }

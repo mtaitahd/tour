@@ -61,7 +61,7 @@ class Setting extends Model
         if ($imageId = self::get($key)) {
             $image = GalleryImage::find($imageId);
             if ($image) {
-                return $image->getUrl($conversion) ?: $image->getUrl();
+                return $image->urlForConversion($conversion);
             }
         }
 

@@ -9,8 +9,8 @@
   @if ($multiple)
     <div class="media-picker-preview media-picker-sortable d-flex flex-wrap gap-2 mb-2">
       @foreach ($selectedImages as $image)
-        <div class="position-relative media-picker-thumb" data-id="{{ $image->id }}" data-name="{{ $image->display_title }}" data-thumb-url="{{ $image->getUrl('thumb-webp') ?: $image->getUrl() }}" style="cursor: grab;">
-          <img src="{{ $image->getUrl('thumb-webp') ?: $image->getUrl() }}" class="img-thumbnail" style="width: 90px; height: 90px; object-fit: cover;">
+        <div class="position-relative media-picker-thumb" data-id="{{ $image->id }}" data-name="{{ $image->display_title }}" data-thumb-url="{{ $image->thumbnailUrl() }}" style="cursor: grab;">
+          <img src="{{ $image->thumbnailUrl() }}" class="img-thumbnail" style="width: 90px; height: 90px; object-fit: cover;">
           <input type="hidden" name="{{ $name }}[]" value="{{ $image->id }}">
           <span class="media-picker-order badge bg-success position-absolute bottom-0 start-0 m-1">{{ $loop->iteration }}</span>
           <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 media-picker-remove" style="padding: 0 4px;">&times;</button>
@@ -21,8 +21,8 @@
   @else
     <div class="media-picker-preview mb-2">
       @if ($selectedImage)
-        <div class="position-relative d-inline-block media-picker-thumb" data-id="{{ $selectedImage->id }}" data-name="{{ $selectedImage->display_title }}" data-thumb-url="{{ $selectedImage->getUrl('thumb-webp') ?: $selectedImage->getUrl() }}">
-          <img src="{{ $selectedImage->getUrl('thumb-webp') ?: $selectedImage->getUrl() }}" class="img-thumbnail" style="max-height: 160px; object-fit: cover;">
+        <div class="position-relative d-inline-block media-picker-thumb" data-id="{{ $selectedImage->id }}" data-name="{{ $selectedImage->display_title }}" data-thumb-url="{{ $selectedImage->thumbnailUrl() }}">
+          <img src="{{ $selectedImage->thumbnailUrl() }}" class="img-thumbnail" style="max-height: 160px; object-fit: cover;">
           <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 media-picker-remove">&times;</button>
         </div>
       @endif

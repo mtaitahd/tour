@@ -11,14 +11,14 @@
     $whatsappNumber = preg_replace('/\D+/', '', (string) Setting::get('whatsapp_number', $footerPhone));
 
     // ---- Footer text (admin-editable via Website Content → Footer) ----
-    $footerAboutHeading = Setting::get('footer_about_heading') ?: 'About ' . $siteName;
+    $footerAboutHeading = Setting::get('footer_about_heading') ?: 'About';
     $footerAboutText    = Setting::get('footer_about_text');
     $footerAboutLink    = Setting::get('footer_about_link_text') ?: 'More About Us';
-    $headingParks       = Setting::get('footer_heading_parks') ?: 'Safaris by Park';
-    $headingCountries   = Setting::get('footer_heading_countries') ?: 'Safaris by Country';
-    $headingTypes       = Setting::get('footer_heading_types') ?: 'Safaris by Type';
+    $headingParks       = Setting::get('footer_heading_parks') ?: 'Popular Destinations in Africa';
+    $headingTypes       = Setting::get('footer_heading_types') ?: 'African Tour Types';
     $headingGeneral     = Setting::get('footer_heading_general') ?: 'General';
-    $headingPartners    = Setting::get('footer_heading_partners') ?: 'Our Partners';
+    if (in_array($headingParks, ['Safaris by Park', 'Parks'], true)) $headingParks = 'Popular Destinations in Africa';
+    if (in_array($headingTypes, ['Safaris by Type', 'Tour Types'], true)) $headingTypes = 'African Tour Types';
     $emptyParks         = Setting::get('footer_empty_parks') ?: 'Coming soon.';
     $emptyGeneral       = Setting::get('footer_empty_general') ?: 'Coming soon.';
     $copyPrivacy        = Setting::get('footer_copy_privacy') ?: 'Privacy Policy';
@@ -33,17 +33,18 @@
 
     // ---- Footer link groups (managed under Website Content → Footer) ----
     $footerParks = Setting::json('footer_links_park', [
-        ['label' => 'Maasai Mara Game Reserve Safaris', 'url' => '/maasai-mara'],
-        ['label' => 'Mount Kilimanjaro Treks',          'url' => '/mount-kilimanjaro'],
-        ['label' => 'Serengeti National Park Safaris', 'url' => '/serengeti-national-park'],
-    ]);
-    $footerCountries = Setting::json('footer_links_country', [
-        ['label' => 'Tanzania Safaris', 'url' => '/destinations?country=TZ'],
-        ['label' => 'Kenya Safaris',    'url' => '/destinations?country=KE'],
+        ['label' => 'Serengeti National Park', 'url' => '/destinations/serengeti-national-park'],
+        ['label' => 'Bwindi Forest Park', 'url' => '/destinations/bwindi-forest-park'],
+        ['label' => 'Zanzibar Archipelago', 'url' => '/destinations/zanzibar'],
+        ['label' => 'Masai Mara National Reserve', 'url' => '/destinations/masai-mara'],
+        ['label' => 'Volcanoes National Park', 'url' => '/destinations/volcanoes-national-park'],
     ]);
     $footerTypes = Setting::json('footer_links_type', [
-        ['label' => 'Kilimanjaro Climbing', 'url' => '/kilimanjaro-climbing-package'],
-        ['label' => 'Tanzania Tours',       'url' => '/tanzania-tours'],
+        ['label' => 'Africa Budget Tours', 'url' => '/tours?type=budget'],
+        ['label' => 'Africa Mid-range Tours', 'url' => '/tours?type=mid-range'],
+        ['label' => 'Africa Luxury Tours', 'url' => '/tours?type=luxury'],
+        ['label' => 'Africa Camping Tours', 'url' => '/tours?type=camping'],
+        ['label' => 'Africa Group Tours', 'url' => '/tours?type=group'],
     ]);
     $footerGeneral = Setting::json('footer_links_general', [
         ['label' => 'About Us',             'url' => '/pages/about-us'],
@@ -52,21 +53,8 @@
         ['label' => 'Blog',                 'url' => '/blog'],
         ['label' => 'Terms and Conditions', 'url' => '/pages/terms-and-conditions'],
     ]);
-    // Keep the footer compact even if old settings contain contact details or
-    // every destination/category. Contact information already has its own area.
-    $footerUsefulLinks = collect($footerGeneral)
-        ->concat($footerParks)
-        ->concat($footerCountries)
-        ->concat($footerTypes)
-        ->filter(function ($link) {
-            $label = trim((string) ($link['label'] ?? ''));
-            if ($label === '' || str_contains($label, '@')) return false;
-            if (preg_match('/\b(main|emergency|phone|telephone|email|our location|headquarters)\b/i', $label)) return false;
-            return ! preg_match('/\+?\d[\d\s().-]{7,}/', $label);
-        })
-        ->unique(fn ($link) => ($link['url'] ?? '') !== '' ? $link['url'] : $link['label'])
-        ->take(11)
-        ->values();
+    $footerEmergency = trim((string) Setting::get('footer_emergency_phone', Setting::get('emergency_phone', '')));
+    $partnerLogos = collect(Setting::json('partner_logos') ?: []);
 
     // ---- Social ----
     $socialLinks = collect([
@@ -82,9 +70,6 @@
     // ---- Currency (single currency supported) ----
     $currencyLabel = 'USD $';
 
-    // ---- Partner logos ----
-    $partnerLogos = collect(Setting::json('partner_logos') ?: []);
-
     // ---- Copyright links ----
     $pageSlugs = Page::pluck('slug')->toArray();
     $copyCandidates = [
@@ -98,49 +83,64 @@
         }
     }
 @endphp
-<footer class="avf-footer avf-footer--chopehope">
+<footer class="avf-footer avf-footer--chopehope avf-footer--classic-columns">
     <div class="avf-footer-shell">
-        <div class="avf-contact-strip" aria-label="Contact information">
-            @if($footerPhone)<a class="avf-contact-item" href="tel:{{ preg_replace('/[^0-9+]/', '', $footerPhone) }}"><span class="avf-contact-icon"><i class="bi bi-telephone" aria-hidden="true"></i></span><span><small>Call us</small><strong>{{ $footerPhone }}</strong></span></a>@endif
-            @if($footerEmail)<a class="avf-contact-item" href="mailto:{{ $footerEmail }}"><span class="avf-contact-icon"><i class="bi bi-envelope" aria-hidden="true"></i></span><span><small>Email us</small><strong>{{ $footerEmail }}</strong></span></a>@endif
-            @if($footerAddress)<div class="avf-contact-item"><span class="avf-contact-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span><span><small>Our office</small><strong>{{ $footerAddress }}</strong></span></div>@endif
-        </div>
-
-        <div class="avf-footer-main">
-            <section class="avf-footer-about">
-                <a class="avf-footer-logo" href="{{ route('home') }}" aria-label="{{ $siteName }} home"><img src="{{ $logo }}" alt="{{ $siteName }}"></a>
+        <section class="avf-footer-about-row">
+            <a class="avf-footer-logo" href="{{ route('home') }}" aria-label="{{ $siteName }} home"><img src="{{ $logo }}" alt="{{ $siteName }}"></a>
+            <div class="avf-footer-about-copy">
+                <h3>{{ $footerAboutHeading }}</h3>
                 <p>{{ $aboutText }}</p>
-                <a class="avf-footer-cta" href="{{ route('page.show', 'about-us') }}">{{ $footerAboutLink }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
-            </section>
+                <a class="avf-footer-about-link" href="{{ route('page.show', 'about-us') }}">{{ $footerAboutLink }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+            </div>
+        </section>
 
-            <nav class="avf-footer-links" aria-label="Useful links">
-                <h3>Useful Links</h3>
-                <ul>
-                    @foreach($footerUsefulLinks as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@endforeach
-                </ul>
+        <div class="avf-footer-columns">
+            <nav class="avf-footer-column" aria-label="Popular destinations in Africa">
+                <h3>{{ $headingParks }}</h3>
+                <ul>@forelse($footerParks as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@empty<li class="avf-footer-empty">{{ $emptyParks }}</li>@endforelse</ul>
             </nav>
-
-            <section class="avf-footer-get-in-touch">
-                <h3>Get in touch</h3>
-                @if($footerAddress)<p><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ $footerAddress }}</p>@endif
-                @if($footerEmail)<p><i class="bi bi-envelope" aria-hidden="true"></i><a href="mailto:{{ $footerEmail }}">{{ $footerEmail }}</a></p>@endif
-                @if($footerPhone)<p><i class="bi bi-telephone" aria-hidden="true"></i><a href="tel:{{ preg_replace('/[^0-9+]/', '', $footerPhone) }}">{{ $footerPhone }}</a></p>@endif
-            </section>
-
-            <section class="avf-footer-connected">
-                <h3>Stay connected</h3>
-                <p>Plan your next African adventure with our local safari team.</p>
-                <a class="avf-footer-cta" href="{{ route('tours.index') }}">Explore our tours <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
-                @if($whatsappNumber)<a class="avf-footer-cta" href="https://wa.me/{{ $whatsappNumber }}" target="_blank" rel="noopener">Chat on WhatsApp <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>@endif
-                @if($socialLinks->isNotEmpty())<div class="avf-footer-social" aria-label="Social media">@foreach($socialLinks as $social)<a href="{{ $social['url'] }}" target="_blank" rel="noopener" aria-label="{{ $social['label'] }}"><i class="bi {{ $social['icon'] }}" aria-hidden="true"></i></a>@endforeach</div>@endif
+            <nav class="avf-footer-column" aria-label="African tour types">
+                <h3>{{ $headingTypes }}</h3>
+                <ul>@forelse($footerTypes as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@empty<li class="avf-footer-empty">{{ $emptyParks }}</li>@endforelse</ul>
+            </nav>
+            <nav class="avf-footer-column" aria-label="General links">
+                <h3>{{ $headingGeneral }}</h3>
+                <ul>@forelse($footerGeneral as $link)<li><a href="{{ $link['url'] ?? '#' }}">{{ $link['label'] ?? '' }}</a></li>@empty<li class="avf-footer-empty">{{ $emptyGeneral }}</li>@endforelse</ul>
+            </nav>
+            <section class="avf-footer-column avf-footer-contacts">
+                <h3>Contacts</h3>
+                <ul>
+                    @if($footerEmail)<li><a href="mailto:{{ $footerEmail }}">{{ $footerEmail }}</a></li>@endif
+                    @if($footerPhone)<li><a href="tel:{{ preg_replace('/[^0-9+]/', '', $footerPhone) }}">Main: {{ $footerPhone }}</a></li>@endif
+                    @if($footerEmergency)<li><a href="tel:{{ preg_replace('/[^0-9+]/', '', $footerEmergency) }}">Emergency: {{ $footerEmergency }}</a></li>@endif
+                    @if($footerAddress)<li><a href="https://maps.google.com/?q={{ urlencode($footerAddress) }}">Our Location<br>{{ $footerAddress }}</a></li>@endif
+                </ul>
             </section>
         </div>
 
-        <div class="avf-footer-meta">
-            <div class="avf-footer-meta-left">
-                @if($partnerLogos->isNotEmpty())<div class="avf-footer-partners"><h3>{{ $headingPartners }}</h3><div class="avf-partners-row">@foreach($partnerLogos as $partner)@php $partnerImg = !empty($partner['logo_image_id']) ? GalleryImage::find($partner['logo_image_id']) : null; @endphp @if($partnerImg)@if(!empty($partner['link']))<a class="avf-partner" href="{{ $partner['link'] }}" target="_blank" rel="noopener"><img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy"></a>@else<span class="avf-partner"><img src="{{ $partnerImg->getUrl('thumb') }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy"></span>@endif @endif @endforeach</div></div>@endif
+        @if($partnerLogos->isNotEmpty())
+          <section class="avf-footer-partners" aria-label="Our partners">
+            <h3>Our Partners</h3>
+            <div class="avf-partners-row">
+              @foreach($partnerLogos as $partner)
+                @php $partnerImage = !empty($partner['logo_image_id']) ? GalleryImage::find($partner['logo_image_id']) : null; @endphp
+                @if($partnerImage)
+                  @if(!empty($partner['link']))
+                    <a class="avf-partner" href="{{ $partner['link'] }}" target="_blank" rel="noopener">
+                      <img src="{{ $partnerImage->thumbnailUrl() }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy">
+                    </a>
+                  @else
+                    <span class="avf-partner"><img src="{{ $partnerImage->thumbnailUrl() }}" alt="{{ $partner['name'] ?? 'Partner' }}" loading="lazy"></span>
+                  @endif
+                @endif
+              @endforeach
             </div>
-            <div class="avf-footer-meta-right"><button type="button" class="avf-currency-btn" aria-label="Current currency">{{ $currencyLabel }} <span aria-hidden="true">&rsaquo;</span></button></div>
+          </section>
+        @endif
+
+        <div class="avf-footer-bottom-row">
+            @if($socialLinks->isNotEmpty())<div class="avf-footer-social" aria-label="Social media">@foreach($socialLinks as $social)<a href="{{ $social['url'] }}" target="_blank" rel="noopener" aria-label="{{ $social['label'] }}"><i class="bi {{ $social['icon'] }}" aria-hidden="true"></i></a>@endforeach</div>@endif
+            <button type="button" class="avf-currency-btn" aria-label="Current currency">{{ $currencyLabel }} <span aria-hidden="true">&rsaquo;</span></button>
         </div>
     </div>
 

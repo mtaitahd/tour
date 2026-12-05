@@ -280,7 +280,7 @@ class Page extends Model implements HasMedia
     public function heroUrl(string $conversion = ''): ?string
     {
         if ($this->heroImage) {
-            return $this->heroImage->getUrl($conversion) ?: $this->heroImage->getUrl();
+            return $this->heroImage->urlForConversion($conversion);
         }
 
         return $this->getFirstMediaUrl('hero', $conversion) ?: null;
@@ -292,7 +292,7 @@ class Page extends Model implements HasMedia
     public function storyUrl(string $conversion = ''): ?string
     {
         if ($this->storyImage) {
-            return $this->storyImage->getUrl($conversion) ?: $this->storyImage->getUrl();
+            return $this->storyImage->urlForConversion($conversion);
         }
 
         return $this->getFirstMediaUrl('story', $conversion) ?: null;

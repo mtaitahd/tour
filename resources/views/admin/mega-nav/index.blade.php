@@ -35,7 +35,7 @@
               the <strong>title</strong> in the left panel, the <strong>heading</strong>
               + <strong>short description</strong> in the middle column, and the
               <strong>image</strong> in the right column. The item appears under the
-              selected parent menu (Kilimanjaro / Safari / Day Trips) exactly as it
+              selected parent menu ({{ collect($parents)->pluck('label')->implode(' / ') }}) exactly as it
               renders on the homepage.
             </div>
 
@@ -68,7 +68,7 @@
                     <td>{{ $item->heading ?: $item->menu_label }}</td>
                     <td>
                       @if ($item->image)
-                        <img src="{{ $item->image->getUrl('thumb-webp') ?: $item->image->getUrl() }}"
+                        <img src="{{ $item->image->thumbnailUrl() }}"
                              alt="" class="img-thumbnail" style="width: 70px; height: 50px; object-fit: cover;">
                       @else
                         <span class="text-muted">—</span>

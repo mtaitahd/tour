@@ -117,11 +117,7 @@ class HomeController extends Controller
                     $img = $entry['image'];
                     $parent = $entry['parent'];
 
-                    $url = $img->getUrl('large-webp')
-                        ?: $img->getUrl('medium-webp')
-                        ?: $img->getUrl('medium')
-                        ?: $img->getUrl()
-                        ?: $fallbackUrl;
+                    $url = $img->largeUrl() ?: $fallbackUrl;
 
                     $alt = $img->meta->alt_text
                         ?? $img->meta->title
@@ -166,7 +162,11 @@ class HomeController extends Controller
             }
 
             $selectedGallery = Setting::json('landing_gallery_photos');
-            if ($selectedGallery !== []) {
+            $gallerySelectionSetting = Setting::where('key', 'landing_gallery_photos')->first();
+            $hasExplicitGallerySelection = $gallerySelectionSetting && trim((string) $gallerySelectionSetting->value) !== '';
+            if ($hasExplicitGallerySelection && $selectedGallery === []) {
+                $galleryImages = [];
+            } elseif ($selectedGallery !== []) {
                 $images = \App\Models\GalleryImage::whereIn('id', array_column($selectedGallery, 'photo_image_id'))->get()->keyBy('id');
                 $galleryImages = collect($selectedGallery)->filter(fn ($row) => $images->has($row['photo_image_id'] ?? null))
                     ->map(fn ($row) => [

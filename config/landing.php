@@ -89,6 +89,7 @@ return array (
       'nav_label_kilimanjaro' => array ('label' => 'Kilimanjaro Menu Title', 'type' => 'text', 'default' => 'Kilimanjaro', 'max' => 80),
       'nav_label_safari' => array ('label' => 'Safari Menu Title', 'type' => 'text', 'default' => 'Safari', 'max' => 80),
       'nav_label_daytrips' => array ('label' => 'Day Trips Menu Title', 'type' => 'text', 'default' => 'Day Trips', 'max' => 80),
+      'nav_label_our_contacts' => array ('label' => 'Our Contacts Menu Title', 'type' => 'text', 'default' => 'Our Contacts', 'max' => 80),
     ),
   ),
   'hero' =>
@@ -543,9 +544,10 @@ Sustainable Tourism',
       ),
       'landing_gallery_photos' =>
       array (
-        'label' => 'Gallery photos (leave empty to use destination and tour photos)',
+        'label' => 'Homepage Gallery Photos',
         'type' => 'list',
         'default' => '',
+        'hint' => 'The cards below show the current photos. Replace a photo, remove its card, or add another. Saving an empty list hides the homepage gallery.',
         'columns' =>
         array (
           0 => 'photo_image_id',
@@ -778,7 +780,7 @@ Sustainable Tourism',
         'blank_uses_default' => true,
         'label' => 'Footer About Heading',
         'type' => 'text',
-        'default' => 'About ',
+        'default' => 'About',
       ),
       'footer_about_text' =>
       array (
@@ -798,7 +800,7 @@ Sustainable Tourism',
         'blank_uses_default' => true,
         'label' => 'Footer Heading Parks',
         'type' => 'text',
-        'default' => 'Safaris by Park',
+        'default' => 'Popular Destinations in Africa',
       ),
       'footer_heading_countries' =>
       array (
@@ -812,7 +814,7 @@ Sustainable Tourism',
         'blank_uses_default' => true,
         'label' => 'Footer Heading Types',
         'type' => 'text',
-        'default' => 'Safaris by Type',
+        'default' => 'African Tour Types',
       ),
       'footer_heading_general' =>
       array (
@@ -937,6 +939,7 @@ Sustainable Tourism',
         'label' => 'Partner Logos',
         'type' => 'list',
         'default' => '',
+        'hint' => 'Each partner has a name, optional website URL, and logo selected from the Media Library. The chosen logo preview appears beside its Replace Image button.',
         'columns' =>
         array (
           0 => 'name',
