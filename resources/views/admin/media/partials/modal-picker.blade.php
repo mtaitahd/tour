@@ -72,6 +72,12 @@ document.addEventListener('DOMContentLoaded', function () {
     function initializePicker(modalEl) {
         if (initializedPickers.has(modalEl)) return;
         initializedPickers.add(modalEl);
+        // The Mega Nav quick-add form embeds this picker inside another Bootstrap
+        // modal. Portal picker modals to <body> so their backdrop and z-index are not
+        // clipped by the parent modal; the picker still finds its widget by pickerId.
+        if (modalEl.parentElement !== document.body) {
+            document.body.appendChild(modalEl);
+        }
         const multiple = modalEl.dataset.multiple === '1';
         const resultsEl = modalEl.querySelector('.picker-results');
         const paginationEl = modalEl.querySelector('.picker-pagination');
