@@ -25,14 +25,13 @@
         <form method="POST" action="{{ route('admin.landing.update', $section) }}">
           @csrf
           @foreach($editor['fields'] as $key => $field)
-            @php($value = old("settings.$key", \App\Models\Setting::get($key, $field['default'] ?? '')))
             @php
+              $value = old('settings.'.$key, \App\Models\Setting::get($key, $field['default'] ?? ''));
               $hasOldValue = session()->hasOldInput('settings.'.$key);
-              $useDefaultForBlank = ($field['blank_uses_default'] ?? false) && !$value && !$hasOldValue;
+              if (($field['blank_uses_default'] ?? false) && !$value && !$hasOldValue) {
+                  $value = $field['default'] ?? '';
+              }
             @endphp
-            @if($useDefaultForBlank)
-              @php($value = $field['default'])
-            @endif
             <div class="mb-4">
               <label class="form-label fw-semibold" for="landing-{{ $key }}">{{ $field['label'] }}</label>
               @if($field['type'] === 'image')
