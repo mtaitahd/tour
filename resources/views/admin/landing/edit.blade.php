@@ -26,7 +26,11 @@
           @csrf
           @foreach($editor['fields'] as $key => $field)
             @php($value = old("settings.$key", \App\Models\Setting::get($key, $field['default'] ?? '')))
-            @if(($field['blank_uses_default'] ?? false) && !$value && !session()->hasOldInput("settings.$key"))
+            @php
+              $hasOldValue = session()->hasOldInput('settings.'.$key);
+              $useDefaultForBlank = ($field['blank_uses_default'] ?? false) && !$value && !$hasOldValue;
+            @endphp
+            @if($useDefaultForBlank)
               @php($value = $field['default'])
             @endif
             <div class="mb-4">
