@@ -55,10 +55,12 @@ class AppServiceProvider extends ServiceProvider
                     $meta['title'] = $activeCategory->meta_title ?: ($activeCategory->name . ' Tours | Afro-Vertex Tours & Safaris');
                     $meta['description'] = $activeCategory->meta_description ?: ($activeCategory->description ?: 'Explore ' . $activeCategory->name . ' tours and safaris with Afro-Vertex Tours & Safaris.');
                 } else {
-                    $meta['title'] = Setting::get('tours_meta_title') ?: (ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages') . ' | Afro-Vertex Tours & Safaris');
-                $meta['description'] = Setting::get('tours_meta_description') ?: 'Explore our wide range of Africa safaris, Kilimanjaro climbs, Zanzibar beaches, and group departures.';
+                    $listingTitle = ListingTitles::override('tours_listing_title')
+                        ?: (Setting::get('tours_page_heading') ?: ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages'));
+                    $meta['title'] = ListingTitles::override('tours_meta_title') ?: ($listingTitle . ' | Afro-Vertex Tours & Safaris');
+                    $meta['description'] = ListingTitles::override('tours_meta_description') ?: 'Explore our wide range of Africa safaris, Kilimanjaro climbs, Zanzibar beaches, and group departures.';
                 }
-                $meta['keywords'] = 'africa safaris, kilimanjaro trekking, zanzibar tours, tanzania travel packages';
+                $meta['keywords'] = ListingTitles::override('tours_meta_keywords') ?: 'africa safaris, kilimanjaro trekking, zanzibar tours, tanzania travel packages';
                 $meta['canonical']   = route('tours.index');
             } elseif (request()->routeIs('destinations.index')) {
                 $meta['title'] = Setting::get('destinations_meta_title') ?: 'Destinations | Afro-Vertex Tours & Safaris';
@@ -71,13 +73,14 @@ class AppServiceProvider extends ServiceProvider
                 $meta['keywords'] = 'Tanzania safari lodges, camps, hotels, East Africa accommodation';
                 $meta['canonical'] = route('accommodations.index');
             } elseif (request()->routeIs('pages.index')) {
-                // Title follows the same setting the on-page H1 uses (Admin →
-                // Website Content → Listing Titles) so the browser tab cannot
-                // disagree with the heading. The description/keywords below stay
-                // hand-written: they are SEO copy, not the editable listing title.
-                $meta['title'] = ListingTitles::title('pages_listing_title', 'Travel Information') . ' | Afro-Vertex Tours & Safaris';
-                $meta['description'] = 'Booking terms, refund and privacy policies, contact details and everything else you need to know before travelling with Afro-Vertex Tours & Safaris.';
-                $meta['keywords'] = 'booking terms, refund policy, privacy policy, travel information, tanzania safari faq';
+                // Editable SEO overrides are kept separate from the public H1;
+                // when no override exists, the browser title follows that heading.
+                $meta['title'] = ListingTitles::override('pages_listing_meta_title')
+                    ?: ListingTitles::title('pages_listing_title', 'Travel Information') . ' | Afro-Vertex Tours & Safaris';
+                $meta['description'] = ListingTitles::override('pages_listing_meta_description')
+                    ?: 'Booking terms, refund and privacy policies, contact details and everything else you need to know before travelling with Afro-Vertex Tours & Safaris.';
+                $meta['keywords'] = ListingTitles::override('pages_listing_meta_keywords')
+                    ?: 'booking terms, refund policy, privacy policy, travel information, tanzania safari faq';
                 $meta['canonical']   = route('pages.index'); // always point to clean /pages
             }
             elseif (request()->routeIs('home')) {

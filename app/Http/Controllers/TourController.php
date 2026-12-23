@@ -8,7 +8,9 @@ use App\Models\GalleryImage;
 use App\Models\Setting;
 use App\Models\Testimonial;
 use App\Models\TourCategory;
-use App\Models\TourPackage;use App\Services\TourPriceResolver;
+use App\Models\TourPackage;
+use App\Services\ListingTitles;
+use App\Services\TourPriceResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -355,10 +357,8 @@ class TourController extends Controller
             ->keyBy('tour_package_id');
 
         // â”€â”€ FAQ section content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-        // Admin-editable FAQs live on each Destination (faqs JSON column). When a
-        // destination is selected and has entries we use those; otherwise the
-        // listing falls back to a general East-Africa safari set so the section is
-        // never empty. Expert identity comes from Settings with brand fallbacks.
+        // A selected destination's FAQs take priority; the unfiltered listing
+        // uses the editable default set from Admin → Listing Titles.
         $faqs = collect();
         if ($headerDestination && !empty($headerDestination->faqs)) {
             $faqs = collect($headerDestination->faqs)
@@ -372,36 +372,7 @@ class TourController extends Controller
         }
 
         if ($faqs->isEmpty()) {
-            $faqs = collect([
-                [
-                    'question' => 'Why should I choose a Tanzania safari tour?',
-                    'answer'   => 'Tanzania combines the Serengeti, the Ngorongoro Crater and Mount Kilimanjaro in one country, so you can pair world-class wildlife viewing with a mountain climb or a Zanzibar beach escape. Parks are long established, guides are locally trained, and routes suit both first-time and returning travellers.',
-                ],
-                [
-                    'question' => 'Which are the best destinations for a safari?',
-                    'answer'   => 'The Serengeti is famous for big cats and the Great Migration, while the Ngorongoro Crater offers exceptionally dense wildlife in a single caldera. Tarangire is known for large elephant herds and baobabs, Lake Manyara for tree-climbing lions, and the nearby coast adds Zanzibar for a relaxing finish.',
-                ],
-                [
-                    'question' => 'What time of year is best for going on safari?',
-                    'answer'   => 'The June to October dry season is the classic window: vegetation is thin, animals gather around water sources, and game drives are at their best. Calving season from January to February is superb for predators, while the March to May long rains bring lower prices and lush green landscapes.',
-                ],
-                [
-                    'question' => 'What wildlife can I expect to see?',
-                    'answer'   => 'Tanzania’s northern parks host all of the Big Five – elephant, lion, leopard, buffalo and rhino – alongside cheetahs, giraffes, zebras, wildebeest and hippos. Seasonal flamingo flocks, troops of baboons and more than 500 bird species make every drive different.',
-                ],
-                [
-                    'question' => 'What does a typical safari day look like?',
-                    'answer'   => 'Days usually start before sunrise with coffee, followed by a morning game drive when wildlife is most active. After a midday rest at your lodge or camp, you head out again for an afternoon drive or guided walk, ending with sundowners and dinner under canvas or stars.',
-                ],
-                [
-                    'question' => 'How much will the safari cost?',
-                    'answer'   => 'Costs depend on the season, comfort level, group size and the parks you visit. Budget camping safaris start from a few hundred dollars per day, while luxury lodges sit at the other end of the range – every Afro-Vertex quote itemises park fees, guide, vehicle and meals up front.',
-                ],
-                [
-                    'question' => 'What should I consider when choosing a safari tour?',
-                    'answer'   => 'Look at trip length, which parks are included, accommodation style, private versus group travel, and how demanding the itinerary is. Travelling in high season costs more but maximises wildlife sightings, and an operator with licensed local guides will always get you closer – safely.',
-                ],
-            ]);
+            $faqs = collect(ListingTitles::tourFaqs());
         }
 
         $faqExpertName = Setting::get('faq_expert_name', 'Afro-Vertex Local Specialists');

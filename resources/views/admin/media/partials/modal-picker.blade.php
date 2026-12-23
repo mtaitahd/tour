@@ -71,6 +71,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const initializedPickers = new WeakSet();
     function initializePicker(modalEl) {
         if (initializedPickers.has(modalEl)) return;
+        // Keep picker modals inside hidden Blade templates. They need to be cloned
+        // with their trigger buttons; the observer will initialize and portal each
+        // modal after its clone is inserted into a real form row.
+        if (modalEl.closest('[data-media-picker-template]')) return;
         initializedPickers.add(modalEl);
         // The Mega Nav quick-add form embeds this picker inside another Bootstrap
         // modal. Portal picker modals to <body> so their backdrop and z-index are not

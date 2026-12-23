@@ -29167,6 +29167,11 @@ body.sfb-filter-lock {
   border-bottom: 1px solid #e9edf1;
   padding: 14px 0;
 }
+.td-breadcrumb nav {
+  width: 84%;
+  max-width: 1840px;
+  margin-inline: auto;
+}
 .td-breadcrumb__list {
   list-style: none;
   display: flex;
@@ -29186,34 +29191,41 @@ body.sfb-filter-lock {
 .td-hero {
   position: relative;
   width: 100%;
+  min-height: 350px;
+  isolation: isolate;
 }
 .td-hero__img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 350px;
+  height: 100%;
   object-fit: cover;
   display: block;
 }
 .td-hero__shade {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background: linear-gradient(90deg, rgba(12,20,28,0.78) 0%, rgba(12,20,28,0.42) 42%, rgba(12,20,28,0.05) 78%),
               linear-gradient(0deg, rgba(12,20,28,0.82) 0%, rgba(12,20,28,0) 55%);
 }
 .td-hero__content {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-end;
-  padding-bottom: 28px;
+  min-height: 350px;
+  box-sizing: border-box;
+  padding: 32px 0 28px;
 }
 .td-hero__title {
   font-family: 'Cormorant Garamond', serif;
   color: #fff;
-  font-size: clamp(32px, 4.2vw, 58px);
+  font-size: clamp(32px, 3.2vw, 48px);
   font-weight: 700;
   line-height: 1.12;
   margin: 0 0 8px;
-  max-width: 80%;
+  max-width: min(100%, 1040px);
   text-shadow: 0 2px 12px rgba(0,0,0,0.35);
 }
 .td-hero__offered {
@@ -30244,7 +30256,8 @@ body.td-lock { overflow: hidden; }
 .av-nav {
     position: sticky;
     top: 0;
-    z-index: 1000;
+    /* Keep the open mega menu above sticky page tabs (z-index: 1030). */
+    z-index: 1100;
     width: 100%;
     background: #ffffff;
     border-bottom: 1px solid #ececec;
@@ -34695,4 +34708,24 @@ body.td-lock {
   .avf-footer--chopehope .avf-footer-meta { align-items: flex-start; }
   .avf-footer--chopehope .avf-footer-copyright-inner { flex-direction: column; justify-content: center; padding: 18px 0; text-align: center; }
   .avf-footer--chopehope .avf-footer-copyright-inner ul { justify-content: center; }
+}
+
+/* Keep long page titles inside the hero and below the breadcrumb on phones. */
+@media (max-width: 767.98px) {
+  .td-breadcrumb nav { width: 100%; }
+  .td-hero { min-height: 260px; }
+  .td-hero__img { height: 100%; }
+  .td-hero__content {
+    min-height: 260px;
+    padding: 24px 0 22px;
+  }
+  .td-hero__content > .td-container {
+    width: calc(100% - 32px);
+    min-width: 0;
+  }
+  .td-hero__title {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: clamp(26px, 7vw, 34px);
+  }
 }

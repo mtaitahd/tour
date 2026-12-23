@@ -263,6 +263,8 @@ Route::middleware(['auth', 'panel-access', 'active', 'force-password-change'])->
         // ── Listing page titles (the H1 on /pages and /tours) ──
         Route::get('/listing-titles', [\App\Http\Controllers\Admin\ListingTitleController::class, 'index'])->name('listing-titles.index');
         Route::post('/listing-titles', [\App\Http\Controllers\Admin\ListingTitleController::class, 'update'])->name('listing-titles.update');
+        Route::post('/listing-titles/faqs', [\App\Http\Controllers\Admin\ListingTitleController::class, 'updateFaqs'])->name('listing-titles.faqs.update');
+        Route::delete('/listing-titles/faqs', [\App\Http\Controllers\Admin\ListingTitleController::class, 'destroyFaqs'])->name('listing-titles.faqs.destroy');
         Route::delete('/listing-titles/{key}', [\App\Http\Controllers\Admin\ListingTitleController::class, 'destroy'])->name('listing-titles.destroy');
     });
 });

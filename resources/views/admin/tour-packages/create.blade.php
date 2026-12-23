@@ -358,7 +358,7 @@ value="{{ old("itinerary_days.$index.meals") }}">
 
 {{-- Hidden template pickers for new days added client-side — see the matching
      block and rationale in tour-packages/edit.blade.php. --}}
-<div id="itinerary-day-picker-template" class="d-none">
+<div id="itinerary-day-picker-template" class="d-none" data-media-picker-template>
   <x-media-picker
       name="itinerary_days[__INDEX__][existing_image_ids]"
       multiple
@@ -376,6 +376,62 @@ value="{{ old("itinerary_days.$index.meals") }}">
 </div>
 
 </div>
+
+<div class="row mb-3">
+  <label class="col-sm-2 col-form-label">Extra Sections</label>
+  <div class="col-sm-10">
+    <div id="extra-sections-repeater">
+      @foreach((array) old('extra_sections', []) as $index => $section)
+        <div class="section-item card mb-4 shadow-sm">
+          <div class="card-header d-flex justify-content-between align-items-center bg-light">
+            <h6 class="mb-0">Section {{ $loop->iteration }}</h6>
+            <button type="button" class="btn btn-sm btn-danger remove-section"><i class="bi bi-trash"></i> Remove</button>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6 section-picker-slot">
+                <label class="form-label">Section Image</label>
+                <x-media-picker
+                    name="extra_sections[{{ $index }}][existing_image_id]"
+                    :selected="old('extra_sections.' . $index . '.existing_image_id', $section['existing_image_id'] ?? null)"
+                    label="Select Section Image"
+                />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Section Title</label>
+                <input type="text" name="extra_sections[{{ $index }}][title]" class="form-control" value="{{ $section['title'] ?? '' }}">
+              </div>
+              <div class="col-12">
+                <label class="form-label">Section Content</label>
+                <div class="quill-editor quill-mini border rounded" style="height: 180px;"></div>
+                <input type="hidden" name="extra_sections[{{ $index }}][content]" class="quill-hidden-input" value="{{ $section['content'] ?? '' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Image Position</label>
+                <select name="extra_sections[{{ $index }}][image_side]" class="form-select">
+                  <option value="left" @selected(($section['image_side'] ?? 'left') === 'left')>Image on Left</option>
+                  <option value="right" @selected(($section['image_side'] ?? '') === 'right')>Image on Right</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      @endforeach
+    </div>
+    <button type="button" id="add-extra-section" class="btn btn-outline-primary">
+      <i class="bi bi-plus-circle"></i> Add Section
+    </button>
+    <div id="extra-section-picker-template" class="d-none" data-media-picker-template>
+      <x-media-picker
+          name="extra_sections[__INDEX__][existing_image_id]"
+          :selected="null"
+          label="Select Section Image"
+      />
+    </div>
+    <small class="text-muted d-block mt-1">Add optional content sections with an image and text.</small>
+  </div>
+</div>
+
 <!-- Inclusions & Exclusions -->
 <div class="row mb-3">
 <label class="col-sm-2 col-form-label">Price Inclusions & Exclusions</label>
@@ -666,6 +722,7 @@ quill.on('text-change', function () {
 hiddenInput.val(quill.root.innerHTML);
 });
 }
+window.initTourQuill = initQuill;
 
 // Init all Quill editors on load
 $('.quill-editor').each(function () {
@@ -766,7 +823,9 @@ $(document).ready(function () {
         pickerNodes.find('.media-picker-sortable').each(function () {
             if (typeof Sortable !== 'undefined') new Sortable(this, { animation: 150, ghostClass: 'bg-light' });
         });
-        setTimeout(function () { initQuill($('#itinerary-repeater .itinerary-day').last().find('.quill-editor')); }, 100);
+        setTimeout(function () {
+            if (window.initTourQuill) window.initTourQuill($('#itinerary-repeater .itinerary-day').last().find('.quill-editor'));
+        }, 100);
     });
 
     $(document).on('click', '.remove-day', function () {

@@ -15,7 +15,7 @@ class ListingTitleController extends Controller
      *
      * Everything is stored in the existing `settings` table under a key from
      * ListingTitles::catalogue(). There is deliberately no listing_titles
-     * table: a fixed, code-owned set of four slots does not need one, and
+     * table: this fixed, code-owned listing catalogue does not need one, and
      * adding a table for it would break the "don't change the database
      * architecture" constraint.
      *
@@ -27,6 +27,8 @@ class ListingTitleController extends Controller
     {
         return view('admin.listing-titles.index', [
             'rows' => ListingTitles::rows(),
+            'faqRows' => ListingTitles::tourFaqs(),
+            'faqsAreCustom' => Setting::where('key', 'tours_listing_faqs')->exists(),
         ]);
     }
 
@@ -53,7 +55,7 @@ class ListingTitleController extends Controller
         $field = 'value_' . $key;
 
         $request->validate([
-            $field => ['required', 'string', $multiline ? 'max:2000' : 'max:160'],
+            $field => ['required', 'string', 'max:' . ($meta['max_length'] ?? ($multiline ? 2000 : 160))],
         ]);
 
         Setting::updateOrCreate(
@@ -70,6 +72,54 @@ class ListingTitleController extends Controller
         return redirect()
             ->route('admin.listing-titles.index')
             ->with('success', $meta['label'] . ' updated.');
+    }
+
+    /** Save the editable default FAQ set used on the general tours listing. */
+    public function updateFaqs(Request $request)
+    {
+        $validated = $request->validate([
+            'faqs' => ['required', 'array', 'min:1', 'max:12'],
+            'faqs.*.question' => ['required', 'string', 'max:500'],
+            'faqs.*.answer' => ['required', 'string', 'max:5000'],
+        ]);
+
+        $faqs = collect($validated['faqs'])
+            ->map(fn ($faq) => [
+                'question' => trim($faq['question']),
+                'answer' => trim($faq['answer']),
+            ])
+            ->filter(fn ($faq) => $faq['question'] !== '' && $faq['answer'] !== '')
+            ->values()
+            ->all();
+
+        if ($faqs === []) {
+            return back()->withErrors(['faqs' => 'Add at least one complete FAQ before saving.']);
+        }
+
+        Setting::updateOrCreate(
+            ['key' => 'tours_listing_faqs'],
+            [
+                'value' => json_encode($faqs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'type' => 'json',
+                'group' => ListingTitles::GROUP,
+                'label' => 'Tours Listing FAQs',
+                'description' => 'Default questions and answers shown on the unfiltered tours listing.',
+            ],
+        );
+
+        return redirect()->route('admin.listing-titles.index')->with('success', 'Tours Listing FAQs updated.');
+    }
+
+    /** Reset the general tours listing FAQs to their shipped answers. */
+    public function destroyFaqs()
+    {
+        $deleted = Setting::where('key', 'tours_listing_faqs')->delete();
+
+        return redirect()
+            ->route('admin.listing-titles.index')
+            ->with($deleted ? 'success' : 'warning', $deleted
+                ? 'Tours Listing FAQs reset to the shipped defaults.'
+                : 'Tours Listing FAQs were already using the shipped defaults.');
     }
 
     /**

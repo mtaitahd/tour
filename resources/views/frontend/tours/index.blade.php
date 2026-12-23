@@ -35,12 +35,13 @@
 
     $mainTitle = $pageSubject !== 'African'
         ? $pageSubject . ' Safari Tours & Holidays'
-        : (Setting::get('tours_page_heading') ?: ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages'));
+        : (ListingTitles::override('tours_listing_title')
+            ?: (Setting::get('tours_page_heading') ?: ListingTitles::title('tours_listing_title', 'Our Best All Tours & Safaris Packages')));
     $introSource = $headerDestination?->description
         ?? $activeCategory?->description
-        ?? (Setting::get('tours_page_intro') ?: ListingTitles::intro('tours_listing_intro'));
+        ?? (ListingTitles::intro('tours_listing_intro') ?: Setting::get('tours_page_intro'));
     $introText = $introSource
-        ? Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags($introSource))), 540)
+        ? trim(preg_replace('/\s+/', ' ', strip_tags($introSource)))
         : 'Compare handcrafted safari tours, wildlife holidays, mountain adventures and beach escapes across East Africa. Use the filters to narrow the route, travel style, comfort level and price that fit your trip.';
 
     $startDateIso = request('when', '');
@@ -129,10 +130,6 @@
 @section('body-class', 'is-tours-listing')
 
 @section('title', $mainTitle . ' | Afro-Vertex Tours & Safaris')
-
-@section('extra-head')
-    <meta name="description" content="{{ Str::limit($introText, 160) }}">
-@endsection
 
 @section('page-content')
     <div class="sfb-listing-page">

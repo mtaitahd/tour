@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Setting;
-use Illuminate\Support\Str;
 
 /**
  * Editable headings and intro copy for the site's public listing pages.
@@ -45,7 +44,7 @@ class ListingTitles
      * category), and is exposed on the admin screen as a hint instead of being
      * duplicated here and allowed to drift.
      *
-     * @return array<string, array{label:string, description:string, default:?string, multiline:bool, screen:string}>
+     * @return array<string, array{label:string, description:string, default:?string, multiline:bool, screen:string, max_length?:int}>
      */
     public static function catalogue(): array
     {
@@ -63,6 +62,31 @@ class ListingTitles
                 'description' => 'Intro paragraph shown under the Pages Listing heading. Leave empty to use the shipped travel copy.',
                 'default'     => null,
                 'multiline'   => true,
+                'max_length'  => 5000,
+            ],
+            'pages_listing_meta_title' => [
+                'screen'      => 'Pages Listing (/pages)',
+                'label'       => 'SEO Meta Title',
+                'description' => 'Browser and search-result title. Leave the shipped default unless you want a separate SEO title.',
+                'default'     => 'Travel Information | Afro-Vertex Tours & Safaris',
+                'multiline'   => false,
+                'max_length'  => 160,
+            ],
+            'pages_listing_meta_description' => [
+                'screen'      => 'Pages Listing (/pages)',
+                'label'       => 'SEO Meta Description',
+                'description' => 'Search-result summary for the Travel Information listing.',
+                'default'     => 'Booking terms, refund and privacy policies, contact details and everything else you need to know before travelling with Afro-Vertex Tours & Safaris.',
+                'multiline'   => true,
+                'max_length'  => 500,
+            ],
+            'pages_listing_meta_keywords' => [
+                'screen'      => 'Pages Listing (/pages)',
+                'label'       => 'SEO Meta Keywords',
+                'description' => 'Comma-separated topic phrases for the Travel Information listing.',
+                'default'     => 'booking terms, refund policy, privacy policy, travel information, tanzania safari faq',
+                'multiline'   => false,
+                'max_length'  => 500,
             ],
             'tours_listing_title' => [
                 'screen'      => 'Tours Listing (/tours)',
@@ -77,8 +101,69 @@ class ListingTitles
                 'description' => 'Intro paragraph shown under the Tours Listing heading. A destination or category description still wins over this.',
                 'default'     => null,
                 'multiline'   => true,
+                'max_length'  => 5000,
+            ],
+            'tours_meta_title' => [
+                'screen'      => 'Tours Listing (/tours)',
+                'label'       => 'SEO Meta Title',
+                'description' => 'Browser and search-result title for the unfiltered tours listing.',
+                'default'     => 'Our Best All Tours & Safaris Packages | Afro-Vertex Tours & Safaris',
+                'multiline'   => false,
+                'max_length'  => 160,
+            ],
+            'tours_meta_description' => [
+                'screen'      => 'Tours Listing (/tours)',
+                'label'       => 'SEO Meta Description',
+                'description' => 'Search-result summary for the unfiltered tours listing.',
+                'default'     => 'Explore our wide range of Africa safaris, Kilimanjaro climbs, Zanzibar beaches, and group departures.',
+                'multiline'   => true,
+                'max_length'  => 500,
+            ],
+            'tours_meta_keywords' => [
+                'screen'      => 'Tours Listing (/tours)',
+                'label'       => 'SEO Meta Keywords',
+                'description' => 'Comma-separated topic phrases for the unfiltered tours listing.',
+                'default'     => 'africa safaris, kilimanjaro trekking, zanzibar tours, tanzania travel packages',
+                'multiline'   => false,
+                'max_length'  => 500,
             ],
         ];
+    }
+
+    /** Default FAQ copy shown on the unfiltered tours listing. */
+    public static function defaultTourFaqs(): array
+    {
+        return [
+            ['question' => 'Why should I choose a Tanzania safari tour?', 'answer' => 'Tanzania combines the Serengeti, the Ngorongoro Crater and Mount Kilimanjaro in one country, so you can pair world-class wildlife viewing with a mountain climb or a Zanzibar beach escape. Parks are long established, guides are locally trained, and routes suit both first-time and returning travellers.'],
+            ['question' => 'Which are the best destinations for a safari?', 'answer' => 'The Serengeti is famous for big cats and the Great Migration, while the Ngorongoro Crater offers exceptionally dense wildlife in a single caldera. Tarangire is known for large elephant herds and baobabs, Lake Manyara for tree-climbing lions, and the nearby coast adds Zanzibar for a relaxing finish.'],
+            ['question' => 'What time of year is best for going on safari?', 'answer' => 'The June to October dry season is the classic window: vegetation is thin, animals gather around water sources, and game drives are at their best. Calving season from January to February is superb for predators, while the March to May long rains bring lower prices and lush green landscapes.'],
+            ['question' => 'What wildlife can I expect to see?', 'answer' => 'Tanzania’s northern parks host all of the Big Five – elephant, lion, leopard, buffalo and rhino – alongside cheetahs, giraffes, zebras, wildebeest and hippos. Seasonal flamingo flocks, troops of baboons and more than 500 bird species make every drive different.'],
+            ['question' => 'What does a typical safari day look like?', 'answer' => 'Days usually start before sunrise with coffee, followed by a morning game drive when wildlife is most active. After a midday rest at your lodge or camp, you head out again for an afternoon drive or guided walk, ending with sundowners and dinner under canvas or stars.'],
+            ['question' => 'How much will the safari cost?', 'answer' => 'Costs depend on the season, comfort level, group size and the parks you visit. Budget camping safaris start from a few hundred dollars per day, while luxury lodges sit at the other end of the range – every Afro-Vertex quote itemises park fees, guide, vehicle and meals up front.'],
+            ['question' => 'What should I consider when choosing a safari tour?', 'answer' => 'Look at trip length, which parks are included, accommodation style, private versus group travel, and how demanding the itinerary is. Travelling in high season costs more but maximises wildlife sightings, and an operator with licensed local guides will always get you closer – safely.'],
+        ];
+    }
+
+    /** Saved editable FAQ overrides, falling back to the shipped copy. */
+    public static function tourFaqs(): array
+    {
+        $raw = Setting::get('tours_listing_faqs');
+        $faqs = is_string($raw) ? json_decode($raw, true) : null;
+
+        if (! is_array($faqs)) {
+            return static::defaultTourFaqs();
+        }
+
+        $faqs = collect($faqs)
+            ->map(fn ($faq) => [
+                'question' => trim((string) ($faq['question'] ?? '')),
+                'answer' => trim((string) ($faq['answer'] ?? '')),
+            ])
+            ->filter(fn ($faq) => $faq['question'] !== '' && $faq['answer'] !== '')
+            ->values()
+            ->all();
+
+        return $faqs ?: static::defaultTourFaqs();
     }
 
     /**
@@ -120,14 +205,11 @@ class ListingTitles
     }
 
     /**
-     * Intro prose, flattened to a single line of plain text.
-     *
-     * The tours intro is stored as HTML (it comes from the same textarea as the
-     * rest of the site copy), but it is injected into a <p> as text, so tags are
-     * stripped rather than rendered. Returns null when the admin has not written
-     * one, which tells the caller to use its own context-aware default.
+     * Intro prose, flattened to one plain-text line without truncating the copy.
+     * Returns null when the admin has not written one, which tells the caller to
+     * use its own context-aware default.
      */
-    public static function intro(string $key, int $limit = 540): ?string
+    public static function intro(string $key): ?string
     {
         $raw = static::override($key);
 
@@ -137,7 +219,7 @@ class ListingTitles
 
         $flat = trim(preg_replace('/\s+/', ' ', strip_tags($raw)));
 
-        return $flat === '' ? null : Str::limit($flat, $limit);
+        return $flat === '' ? null : $flat;
     }
 
     /**
@@ -154,6 +236,15 @@ class ListingTitles
 
         foreach (static::catalogue() as $key => $meta) {
             $override = static::override($key);
+            $default = match ($key) {
+                'pages_listing_meta_title' => static::title('pages_listing_title', 'Travel Information') . ' | Afro-Vertex Tours & Safaris',
+                'tours_listing_title' => trim((string) Setting::get('tours_page_heading')) ?: ($meta['default'] ?? ''),
+                'tours_listing_intro' => trim((string) Setting::get('tours_page_intro')) ?: '',
+                'tours_meta_title' => (static::override('tours_listing_title')
+                    ?? (trim((string) Setting::get('tours_page_heading'))
+                        ?: static::title('tours_listing_title', 'Our Best All Tours & Safaris Packages'))) . ' | Afro-Vertex Tours & Safaris',
+                default => $meta['default'] ?? '',
+            };
 
             $rows[] = [
                 'key'         => $key,
@@ -161,9 +252,10 @@ class ListingTitles
                 'label'       => $meta['label'],
                 'description' => $meta['description'],
                 'multiline'   => $meta['multiline'],
+                'max_length'  => $meta['max_length'] ?? (($meta['multiline'] ?? false) ? 2000 : 160),
                 'is_override' => $override !== null,
-                'value'       => $override ?? ($meta['default'] ?? ''),
-                'default'     => $meta['default'],
+                'value'       => $override ?? $default,
+                'default'     => $default,
             ];
         }
 
