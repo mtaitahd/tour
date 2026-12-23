@@ -7,6 +7,22 @@
 @section('content')
   <div class="pagetitle">
     <h1>Site Settings</h1>
+    <details class="card p-3 my-3" id="tour-ai-settings" @if(session('ai_saved') || $errors->has('ai_model')) open @endif>
+      <summary class="fw-bold">OpenAI · Tour Lists — {{ Setting::get('tour_ai_secret') ? 'Key configured' : 'Setup required' }}</summary>
+      <form class="mt-3" method="post" action="{{ route('admin.tour-ai.configure') }}" autocomplete="off">
+        @csrf
+        <label class="form-label" for="ai-key">OpenAI API key</label>
+        <input class="form-control" id="ai-key" type="password" name="password" autocomplete="new-password" maxlength="512" placeholder="Leave blank to keep the saved key">
+        <label class="form-label mt-2" for="ai-model">Model with structured outputs</label>
+        <input class="form-control" id="ai-model" name="ai_model" required value="{{ Setting::get('tour_ai_model') ?: 'gpt-4.1-mini' }}">
+        <p class="small mt-2">Prompts and selected tour details go to OpenAI. API charges apply.</p>
+        <label><input type="checkbox" name="remove_key" value="1"> Remove saved key</label>
+        <button class="btn btn-primary ms-2">Save AI settings</button>
+        @if(session('ai_saved')) <span class="text-success">AI settings saved.</span> @endif
+        @error('ai_model') <div class="text-danger">{{ $message }}</div> @enderror
+        @error('password') <div class="text-danger">{{ $message }}</div> @enderror
+      </form>
+    </details>
     <nav>
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Home</a></li>

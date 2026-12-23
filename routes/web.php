@@ -84,6 +84,12 @@ Route::middleware(['auth', 'panel-access', 'active', 'force-password-change'])->
     });
 
     Route::middleware('permission:manager-lists')->group(function () {
+        Route::prefix('tour-ai')->name('tour-ai.')->controller(\App\Http\Controllers\Admin\TourAiController::class)->group(function () {
+            Route::get('/', 'assistant')->name('index');
+            Route::post('generate', 'generate')->middleware('throttle:15,1')->name('generate');
+            Route::post('review', 'review')->name('review');
+            Route::post('save', 'save')->name('save');
+        });
         Route::get('manager-lists/tours', [\App\Http\Controllers\Admin\ManagerListController::class, 'tours'])->name('manager-lists.tours');
         Route::get('manager-lists/pages', [\App\Http\Controllers\Admin\ManagerListController::class, 'pages'])->name('manager-lists.pages');
         Route::get('manager-lists/{manager_list}/preview', [\App\Http\Controllers\ManagerListController::class, 'preview'])->name('manager-lists.preview');
@@ -238,6 +244,7 @@ Route::middleware(['auth', 'panel-access', 'active', 'force-password-change'])->
     Route::middleware('permission:settings')->group(function () {
         Route::get('/landing-page/{section?}', [\App\Http\Controllers\Admin\LandingPageController::class, 'edit'])->name('landing.edit');
         Route::post('/landing-page/{section}', [\App\Http\Controllers\Admin\LandingPageController::class, 'update'])->name('landing.update');
+        Route::post('/settings/tour-ai', [\App\Http\Controllers\Admin\TourAiController::class, 'configure'])->name('tour-ai.configure');
         Route::get('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'update'])->name('settings.update');
         Route::get('/sitemap', [\App\Http\Controllers\Admin\SitemapController::class, 'index'])->name('sitemap.index');

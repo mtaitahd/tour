@@ -4,6 +4,9 @@
 @section('content')
 <div class="pagetitle d-flex justify-content-between align-items-center">
     <div><h1>{{ $listType === 'tours' ? 'Manager Tour Lists' : 'Manager Page Lists' }}</h1><div class="text-muted">{{ $listType === 'tours' ? 'Build public tour listings from selected categories.' : 'Build public listings using selected pages only.' }}</div></div>
+    @if($listType === 'tours')
+    <a class="btn btn-outline-primary ms-auto me-2" href="{{ route('admin.tour-ai.index') }}"><i class="bi bi-stars"></i> Create with AI</a>
+    @endif
     <a class="btn btn-primary" href="{{ route('admin.manager-lists.create', ['type' => $listType]) }}" data-manager-list-modal-url="{{ route('admin.manager-lists.create', ['type' => $listType]) }}" data-modal-title="Add {{ $listType === 'tours' ? 'Tour' : 'Page' }} List"><i class="bi bi-plus-lg"></i> Add {{ $listType === 'tours' ? 'Tour' : 'Page' }} List</a>
 </div>
 <section class="section"><div class="card"><div class="card-body">

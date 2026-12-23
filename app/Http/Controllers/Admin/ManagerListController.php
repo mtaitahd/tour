@@ -81,7 +81,7 @@ class ManagerListController extends Controller
         return redirect()->route($type === 'pages' ? 'admin.manager-lists.pages' : 'admin.manager-lists.tours')->with('success', 'Listing deleted.');
     }
 
-    private function validated(Request $request, ?ManagerList $list = null): array
+    protected function validated(Request $request, ?ManagerList $list = null): array
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -146,7 +146,7 @@ class ManagerListController extends Controller
         return $data + ['no_robots' => false, 'order' => 0];
     }
 
-    private function normaliseContent(array $data): array
+    protected function normaliseContent(array $data): array
     {
         $data['order'] = (int) ($data['order'] ?? 0);
         $data['no_robots'] = (bool) ($data['no_robots'] ?? false);
@@ -168,7 +168,7 @@ class ManagerListController extends Controller
         return $data;
     }
 
-    private function uniqueSlug(string $value, ?int $ignoreId = null): string
+    protected function uniqueSlug(string $value, ?int $ignoreId = null): string
     {
         $base = Str::slug($value) ?: 'listing';
         $slug = $base;
@@ -179,7 +179,7 @@ class ManagerListController extends Controller
         return $slug;
     }
 
-    private function formData(ManagerList $managerList): array
+    protected function formData(ManagerList $managerList): array
     {
         // Every tour taxonomy, including legacy Listing Categories, lives in
         // tour_categories and can be used to narrow a collection. Rows are offered

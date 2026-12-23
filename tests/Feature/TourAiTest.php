@@ -1,0 +1,42 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{ManagerList, Setting, User};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class TourAiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_assistant_requires_review_and_keeps_manual_creation_available(): void
+    {
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $this->get(route('admin.manager-lists.create', ['type'=>'tours']))->assertOk()->assertSee('Tour Package Criteria');
+        $this->get(route('admin.manager-lists.pages'))->assertDontSee('Create with AI');
+        $this->get(route('admin.tour-ai.index'))->assertOk()->assertSee('How many tour lists');
+        $input = ['stage'=>'start','position'=>1,'total'=>1,'brief'=>'Three day safaris','faq_count'=>0];
+        $generate = route('admin.tour-ai.generate');
+        Http::preventStrayRequests();
+        $this->postJson($generate,$input)->assertUnprocessable();
+        $this->post(route('admin.tour-ai.configure'), ['password'=>'fake-secret-for-tests','ai_model'=>'gpt-4.1-mini'])->assertRedirect();
+        $this->assertNotSame('fake-secret-for-tests',Setting::get('tour_ai_secret'));
+        $copy = ['title'=>'Three day safaris','slug'=>'three-days','caption'=>'Short breaks','introduction'=>'Explore the parks.'];
+        $full = $copy + ['meta_title'=>'Three days in Tanzania','meta_description'=>'Compare short trips','meta_keywords'=>'short safaris','faqs'=>[]];
+        $response = fn($data)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['text'=>json_encode($data)]]]]];
+        Http::fakeSequence()->push($response($copy))->push($response($full));
+        $this->postJson($generate,$input)->assertOk()->assertJson($copy);
+        $input['stage']='finish';
+        $this->postJson($generate,$input+$copy)->assertUnprocessable();
+        $input['duration_days']=3;
+        $this->postJson($generate,$input+$copy)->assertOk()->assertJson($full);
+        $save = route('admin.tour-ai.save');
+        $this->postJson($save,['status'=>'published','approved'=>1,'token'=>'wrong'])->assertStatus(409);
+        $token=$this->postJson(route('admin.tour-ai.review'),$input+$full)->assertOk()->json('token');
+        $this->assertDatabaseMissing('manager_lists',['slug'=>'three-days']);
+        $this->postJson($save,['status'=>'draft','approved'=>1,'token'=>$token])->assertOk();
+        $this->assertDatabaseHas('manager_lists',['slug'=>'three-days','status'=>'draft','duration_days'=>3]);
+    }
+}
