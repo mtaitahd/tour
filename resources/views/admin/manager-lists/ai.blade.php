@@ -37,6 +37,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 #studio textarea{flex:1;min-width:0;resize:none;outline:0;border:0;background:none;color:inherit;font:inherit;line-height:26px;max-height:120px;padding:0}
 #studio textarea::placeholder{color:var(--muted)}
 #studio .model{font-size:14px;color:var(--muted)}
+#studio #send[hidden]{display:none}
 #studio #send{background:var(--blue);color:white;font-size:23px;flex:none}
 #studio #actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:12px}
 #studio .btn{border-radius:24px;padding:8px 16px}
@@ -61,15 +62,44 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  #studio dialog{padding:15px}
  #studio .bar{padding:6px 6px 6px 14px}
 }
+#studio{grid-template-columns:256px minmax(0,1fr)}
+#studio aside{background:var(--surface);padding:14px;gap:10px;align-items:stretch;min-height:0}
+#studio aside .brand{margin:0 auto 10px}
+#studio aside .tool{display:flex;width:100%;gap:12px;justify-content:flex-start;padding:0 12px;font-size:14px;flex-shrink:0;border-radius:12px}
+#studio aside .tool i{font-size:19px}
+#studio aside .tool:hover,#studio aside #restart,.conversation.active{background:var(--bg)}
+#studio #chats{overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+#studio .history-label{color:var(--muted);font-size:12px;padding:8px 10px 0}
+#studio .conversation{display:flex;align-items:center;border-radius:12px;margin-bottom:4px}
+#studio .conversation:hover{background:#8882}
+#studio .conversation button{background:none;color:inherit;border:0;padding:9px 10px;text-align:left;font-size:14px}
+#studio .conversation button:first-child{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#studio .conversation small{display:block;font-size:11px;color:var(--muted)}
+#studio .conversation button:last-child:hover{color:#ef6464}
+#studio #toggleChats,#studio #hideChats{display:none}
+#studio #storageWarning{font-size:12px;color:#e65b54}
+@media(max-width:850px){
+ #studio{grid-template-columns:100%;grid-template-rows:100%}
+ #studio aside{position:fixed;inset:0 auto 0 0;width:min(300px,85vw);display:none;flex-direction:column;z-index:4;box-shadow:0 0 0 100vw #0008;border-right:1px solid var(--line)}
+ #studio.showChats aside{display:flex}
+ #studio #toggleChats,#studio #hideChats{display:grid;position:absolute;left:10px;top:8px;width:44px;z-index:2}
+ #studio header{padding-left:48px;min-height:60px}
+ #studio.welcome header{display:none}
+}
+@media(max-height:500px){#studio aside .brand{display:none}#studio aside{gap:2px}}
 </style>
 </head>
 <body>
-<div id="studio" class="welcome">
-  <aside>
+<div id="studio" class="welcome" data-user="{{ auth()->id() }}">
+  <button class="tool" id="toggleChats" aria-label="Open chat history" aria-expanded="false"><i class="bi bi-layout-sidebar"></i></button>
+  <aside aria-label="Chat history">
+    <button class="tool" id="hideChats" aria-label="Close chat history"><i class="bi bi-x-lg"></i></button>
     <img class="brand" src="{{ \App\Models\Setting::logoUrlOrDefault() }}" alt="{{ \App\Models\Setting::get('site_name','Tour Lists') }}">
-    <button class="tool" id="restart" title="New conversation" aria-label="New conversation"><i class="bi bi-pencil-square"></i></button>
-    <a class="tool" id="back" href="{{ route('admin.manager-lists.tours') }}" title="Manager Tour Lists" aria-label="Manager Tour Lists"><i class="bi bi-list-ul"></i></a>
-    <button class="tool" id="theme" aria-label="Switch theme"><i></i></button>
+    <button class="tool" id="restart" title="New conversation" aria-label="New conversation"><i class="bi bi-pencil-square"></i> New chat</button>
+    <a class="tool" id="back" href="{{ route('admin.manager-lists.tours') }}" title="Manager Tour Lists" aria-label="Manager Tour Lists"><i class="bi bi-list-ul"></i> Tour lists</a>
+    <div class="history-label">Chats on this browser</div>
+    <div id="chats"></div>
+    <button class="tool" id="theme" aria-label="Switch theme"><i></i> Switch theme</button>
   </aside>
   <main>
     <header>Tour List Assistant <span id="position"></span></header>
@@ -82,12 +112,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         <iframe sandbox="" title="Public layout preview"></iframe>
       </div>
     </div>
+    <div id="storageWarning" role="status"></div>
     <div id="problem" role="alert"></div>
     <form id="composer">
       <div class="bar">
         <textarea aria-label="Your answer" maxlength="2000" rows="1" autofocus></textarea>
         <span class="model">{{ \App\Models\Setting::get('tour_ai_model') ?: 'gpt-4.1-mini' }}</span>
-        <button type="submit" id="send" class="tool"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+        <button type="submit" id="send" class="tool" hidden disabled><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
       </div>
       <div id="actions"></div>
     </form>
@@ -130,11 +161,116 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  setTheme(light);
  theme.onclick=()=>setTheme(!studio.classList.contains('light'));
  if(popup) el('#back').onclick=e=>{e.preventDefault();popup.close()};
- el('#restart').onclick=()=>{
-   if(!busy && (!total || position>total || confirm('Start again? Unsaved work will be lost.'))) location.reload();
- };
- box.oninput=()=>{box.style.height='auto'; box.style.height=box.scrollHeight+'px'};
+ const key='tour-ai:v1:'+location.pathname+':'+studio.dataset.user;
+ const list=el('#chats');
+ let records=[],active=null,step='start',restoring=false,links=[];
+ function warning(){
+    el('#storageWarning').textContent='Chat storage unavailable. Keep this tab open to retain your work.';
+ }
+ try {
+    const stored=JSON.parse(localStorage.getItem(key)||'[]');
+    if(Array.isArray(stored)) records=stored;
+ } catch {warning()}
+ function persist(){
+    try {localStorage.setItem(key,JSON.stringify(records));el('#storageWarning').textContent=''}
+    catch {warning()}
+ }
+ function showChats(open){
+    studio.classList.toggle('showChats',open);
+    el('#toggleChats').setAttribute('aria-expanded',String(open));
+ }
+ el('#toggleChats').onclick=()=>showChats(true);
+ el('#hideChats').onclick=()=>showChats(false);
+ function renderChats(){
+    list.replaceChildren();
+    if(!records.length) list.textContent='No chats yet';
+    for(const item of records){
+       const row=document.createElement('div'), open=document.createElement('button'), del=document.createElement('button');
+       row.className='conversation'+(item.id===active?' active':'');
+       open.textContent=item.title;
+       open.title=item.title;
+       const status=document.createElement('small');
+       status.textContent=(item.step==='done'?'Completed':'In progress')+' · '+new Date(item.time).toLocaleDateString();
+       open.append(status);
+       open.onclick=()=>{if(!busy){if(item.id!==active) restore(item);showChats(false)}};
+       del.innerHTML='<i class="bi bi-trash"></i>';
+       del.title='Delete chat';
+       del.setAttribute('aria-label','Delete chat '+item.title);
+       del.onclick=()=>{
+          if(busy || !confirm('Delete this conversation and its unsaved work? Saved tour lists will remain.'))return;
+          records=records.filter(r=>r.id!==item.id);
+          persist();
+          if(active===item.id) restore(null);
+          else renderChats();
+       };
+       row.append(open,del);list.append(row);
+    }
+ }
+ function remember(){
+    if(restoring || (!active && !total && !box.value.trim()))return;
+    active ||= Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    const title=(draft.title || brief || (total? 'Tour lists · '+total:'New tour list')).slice(0,100);
+    const state={id:active,title,time:Date.now(),step,total,position,brief,draft,count,topics,links:[...links],
+       input:box.value,criteria:[...new FormData(filters)],
+       messages:Array.from(chat.children,p=>[p.textContent,p.classList.contains('reply')])};
+    const redraw=records[0]?.id!==active || records[0]?.title!==title || records[0]?.step!==step;
+    records=[state,...records.filter(r=>r.id!==active)];
+    persist();
+    if(redraw)renderChats();
+ }
+ function addLink(result){
+    const url=new URL(result.url,location.href);
+    if(url.origin!==location.origin)return;
+    const a=document.createElement('a');
+    a.href=url.href;a.target='_blank';a.rel='noopener';a.className='d-block mb-2';
+    a.textContent=result.title+' / '+result.status;
+    el('#saved').append(a);
+ }
+ function restore(item){
+    restoring=true;
+    active=item?.id || null;
+    total=item?.total; position=item?.position||1; brief=item?.brief||'';
+    draft=item?.draft||{};count=item?.count||0;topics=item?.topics||'';token=null;
+    links=[...(item?.links||[])];
+    chat.replaceChildren();el('#saved').replaceChildren();links.forEach(addLink);
+    el('#review').hidden=true;el('iframe').removeAttribute('srcdoc');
+    el('#problem').textContent='';el('#filterError').textContent='';
+    filters.reset();
+    for(const field of filters.elements){
+       if(!field.name)continue;
+       const values=(item?.criteria||[]).filter(([name])=>name===field.name).map(pair=>pair[1]);
+       if(field.type==='checkbox')field.checked=values.includes(field.value);
+       else field.value=values[0]||'';
+    }
+    filters.dispatchEvent(new Event('change'));
+    filters.querySelector('.destination-checkbox-dropdown').classList.remove('open');
+    studio.classList.toggle('welcome',!total);
+    el('#position').textContent=total && position<=total?'List '+position+' of '+total:'';
+    const steps={start,description,criteria,faq,details,ready,done};
+    // Approval belongs to the last server preview. Never replay a save or generation.
+    const resume=['preview','approval'].includes(item?.step)?'ready':item?.step;
+    (steps[resume]||start)();
+    if(item?.messages?.length){
+       chat.replaceChildren();
+       for(const [text,reply] of item.messages)say(text,reply);
+       if(resume!==item.step)say('Preview this list again to approve it.');
+    }
+    box.value=item?.input||'';box.oninput();
+    restoring=false;renderChats();
+    historyPanel.scrollTop=historyPanel.scrollHeight;
+ }
+ el('#restart').onclick=()=>{if(!busy){restore(null);showChats(false)}};
+
+ filters.addEventListener('input',remember);
+ filters.addEventListener('change',remember);
+ function syncSend(){
+    const button=el('#send');
+    button.hidden=!send || !box.value.trim();
+    button.disabled=busy || button.hidden;
+ }
+ box.oninput=()=>{syncSend();remember();box.style.height='auto'; box.style.height=box.scrollHeight+'px'};
  document.addEventListener('keydown',e=>{
+   if(e.key==='Escape' && studio.classList.contains('showChats')){showChats(false);return}
    if(e.key==='Escape' && popup && !modal.open){e.preventDefault();popup.close()}
  });
 
@@ -163,13 +299,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     actions.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {await fn()} catch(e) {el('#problem').textContent=e.message}
     finally {
-      busy=false; info.remove(); box.disabled=false; el('#send').disabled=false; if(send && !modal.open) box.focus({preventScroll:true});
+      busy=false; remember(); info.remove(); box.disabled=false; syncSend(); if(send && !modal.open) box.focus({preventScroll:true});
       actions.querySelectorAll('button').forEach(b=>b.disabled=false);
     }
  }
  function ask(question, callback=null, label='Send', placeholder='Type your answer…') {
     say(question);
-    send=callback; actions.replaceChildren(); box.value=''; box.hidden=!send; box.placeholder=placeholder;
+    send=callback; actions.replaceChildren(); box.value=''; box.hidden=!send; box.placeholder=placeholder; syncSend();
         box.style.height='auto';
     box.inputMode=question.startsWith('How many')?'numeric':'text';
     el('#send').title=label;
@@ -181,8 +317,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     studio.classList.remove('welcome'); if(value) say(value,true);
     await send(value);
  }
- el('#composer').onsubmit=e=>{e.preventDefault(); if(send)run(submit)};
- box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(submit)}};
+ el('#composer').onsubmit=e=>{e.preventDefault(); if(send && box.value.trim())run(submit)};
+ box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(send && box.value.trim())run(submit)}};
  async function post(url, data) {
     const res=await fetch(url,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data});
     const json=await res.json().catch(()=>null);
@@ -201,15 +337,23 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(popup) popup.dataset.pending='1';
     filters.reset(); filters.dispatchEvent(new Event("change")); filters.querySelector(".destination-checkbox-dropdown").classList.remove("open"); draft={}; count=0; topics=''; token=null;
     el('#position').textContent='List '+position+' of '+total;
+    brief=''; description();
+ }
+ function description(){
+    step='description';
     ask('What should this list cover? Include a destination, travel style or audience.',async value=>{
       if(!value) throw Error('Describe your tour list first.');
       brief=value;
       draft=await post(urls.generate,payload('start'));
       say([draft.title,'/collections/'+draft.slug,draft.caption,draft.introduction].join('\n\n'));
-      ask('Which tour packages should appear here?');
-      action('Choose criteria',()=>modal.showModal(),true);
+      criteria();
       modal.showModal();
     },'Generate introduction','Example: Family safaris in Tarangire for first-time visitors');
+ }
+ function criteria(){
+      step='criteria';
+      ask('Which tour packages should appear here?');
+      action('Choose criteria',()=>modal.showModal(),true);
  }
  el('#closeFilters').onclick=()=>modal.close();
  filters.onchange=event=>{
@@ -229,21 +373,34 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     }
     el('#filterError').textContent='';
     modal.close(); el('#review').hidden=true;
+    faq();remember();
+ };
+ function faq(){
+    step='faq';
     ask('How many FAQs do you need? Enter 0 to 20.',value=>{
       if(!/^\d+$/.test(value)||Number(value)>20) throw Error('Enter a whole number from 0 to 20.');
       count=Number(value);
-      ask(count?'Which questions or topics should the FAQs cover? Leave blank for suggestions.':'Any extra instructions for the listing and SEO?',async value=>{
+      details();
+    });
+    action('Change criteria',()=>modal.showModal());
+ }
+ function details(){
+      step='details';
+      ask(count?'Which questions or topics should the FAQs cover? Skip to use AI suggestions.':'Any extra instructions for the listing and SEO?',async value=>{
         if(value.length>1200) throw Error('Use up to 1,200 characters.');
         topics=value;
         await generate('finish');
       },'Generate list and SEO');
+      action('Skip and generate',()=>send(''));
       action('Change criteria',()=>modal.showModal());
-    });
-    action('Change criteria',()=>modal.showModal());
- };
+ }
  async function generate(stage,changes='') {
     draft=await post(urls.generate,payload(stage,changes));
     el('#review').hidden=true;
+    ready();
+ }
+ function ready(){
+    step='ready';
     ask('Your list is ready with '+draft.faqs.length+' FAQs. Preview it or describe a change.',revise,'Revise');
     action('Preview list',preview,true);
     action('Change criteria',()=>modal.showModal());
@@ -255,7 +412,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  async function preview(){
     const result=await post(urls.review,payload('review'));
-    token=result.token;
+    token=result.token;step='preview';
     el('iframe').srcdoc=result.html;
     el('#copyReview').textContent=[draft.title,draft.caption,draft.introduction,...draft.faqs.map(f=>f.question+'\n'+f.answer)].join('\n\n');
     el('#seo').textContent=[draft.meta_title,'/collections/'+draft.slug,draft.meta_description,'Keywords: '+draft.meta_keywords].join('\n');
@@ -263,6 +420,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     ask('Does anything need changing? Describe it below or approve this preview.',revise,'Revise');
     action('Change criteria',()=>modal.showModal());
     action('Approve preview',()=>{
+      step='approval';
       ask('How would you like to save this list?');
       action('Save draft',()=>save('draft'),true);
       action('Publish',()=>save('published'));
@@ -274,20 +432,27 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     const data=new FormData();
     data.set('token',token);data.set('status',status);data.set('approved','1');
     const result=await post(urls.save,data);
-    const a=document.createElement('a');
-    a.href=result.url;a.target='_blank';a.rel='noopener';a.className='d-block mb-2';
-    a.textContent=result.title+' / '+result.status;
-    if(popup) popup.dataset.saved='1'; el('#saved').append(a); el('#review').hidden=true; chat.replaceChildren();
+    links.push(result);addLink(result);say(result.title+' saved as '+result.status+'.');
+    if(popup) popup.dataset.saved='1';
+    el('#review').hidden=true;
     if(++position<=total) next();
     else {
       if(popup) delete popup.dataset.pending;
-      ask('All '+total+' lists saved. Use the links above to review them.');
+      done();
     }
  }
- ask('How many tour lists would you like to create?',value=>{
+ function done(){
+    step='done';el('#position').textContent='';
+    ask('All '+total+' lists saved. Use the links above to review them.');
+ }
+ function start(){
+    step='start';
+    ask('How many tour lists would you like to create?',value=>{
     if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value))) throw Error('Enter a positive whole number.');
     total=Number(value);next();
  },'Start','Enter a number, for example 3');
+ }
+ restore(records[0]||null);
 })();
 </script>
 </body></html>
