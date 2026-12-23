@@ -5,7 +5,33 @@
 <div class="pagetitle d-flex justify-content-between align-items-center">
     <div><h1>{{ $listType === 'tours' ? 'Manager Tour Lists' : 'Manager Page Lists' }}</h1><div class="text-muted">{{ $listType === 'tours' ? 'Build public tour listings from selected categories.' : 'Build public listings using selected pages only.' }}</div></div>
     @if($listType === 'tours')
-    <a class="btn btn-outline-primary ms-auto me-2" href="{{ route('admin.tour-ai.index') }}"><i class="bi bi-stars"></i> Create with AI</a>
+    <a id="open-tour-studio" class="btn btn-outline-primary ms-auto me-2" aria-haspopup="dialog" href="{{ route('admin.tour-ai.index') }}"><img src="{{ \App\Models\Setting::logoUrlOrDefault() }}" width="24" height="24" style="object-fit:contain" alt=""> Create with AI</a>
+    <dialog id="tour-studio-popup" aria-label="Tour List Assistant">
+        <button type="button" aria-label="Close assistant" title="Close">&times;</button>
+        <iframe title="Tour List Assistant"></iframe>
+    </dialog>
+    <style>
+      #tour-studio-popup{padding:0;margin:auto;border:1px solid #ffffff35;border-radius:22px;background:#050505;width:min(96vw,1550px);height:92dvh;max-width:100vw;max-height:100dvh;overflow:hidden}
+      #tour-studio-popup::backdrop{background:#080d18b8;backdrop-filter:blur(5px)}
+      #tour-studio-popup iframe{width:100%;height:100%;border:0;display:block}
+      #tour-studio-popup>button{position:absolute;right:12px;top:12px;background:#333;border:1px solid #666;color:white;border-radius:50%;width:36px;height:36px;font:26px/1 Arial}
+      body:has(#tour-studio-popup[open]){overflow:hidden}
+      @media(max-width:700px){#tour-studio-popup{width:100vw;height:100dvh;border:0;border-radius:0}}
+    </style>
+    <script>
+    (() => {
+        const popup=document.getElementById('tour-studio-popup'), frame=popup.querySelector('iframe');
+        document.getElementById('open-tour-studio').onclick=function(event){
+            if(event.ctrlKey || event.metaKey || event.shiftKey || !popup.showModal) return;
+            event.preventDefault();
+            popup.showModal();
+            if(!frame.hasAttribute('src')) frame.src=this.href;
+            else frame.contentWindow.focus();
+        };
+        popup.querySelector('button').onclick=()=>popup.close();
+        popup.onclose=()=>{if(popup.dataset.saved && !popup.dataset.pending) location.reload()};
+    })();
+    </script>
     @endif
     <a class="btn btn-primary" href="{{ route('admin.manager-lists.create', ['type' => $listType]) }}" data-manager-list-modal-url="{{ route('admin.manager-lists.create', ['type' => $listType]) }}" data-modal-title="Add {{ $listType === 'tours' ? 'Tour' : 'Page' }} List"><i class="bi bi-plus-lg"></i> Add {{ $listType === 'tours' ? 'Tour' : 'Page' }} List</a>
 </div>

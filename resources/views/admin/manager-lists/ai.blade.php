@@ -1,38 +1,98 @@
-@extends('admin.layouts.app')
-@section('title', 'Tour List Assistant')
-@section('content')
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tour List Assistant</title>
+<link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap/css/bootstrap.min.css') }}">
+<link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap-icons/bootstrap-icons.css') }}">
 <style>
-#studio{max-width:1040px;margin:auto}
-#studio .thread{max-height:43vh;overflow:auto;padding:1rem;background:#f6f8fb;border-radius:14px}
-#studio .thread p{width:fit-content;max-width:90%;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 16px;background:white;border:1px solid #dde5ee;border-radius:14px 14px 14px 2px}
-#studio .thread .reply{margin-left:auto;color:white;background:#17486b;border-radius:14px 14px 2px}
-#studio dialog{width:min(960px,96vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px}
-#studio dialog::backdrop{background:#0b213a88}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,sans-serif}
+#studio{--bg:#030303;--surface:#1c1c1c;--line:#2e2e2e;--ink:#f6f6f6;--muted:#aaa;--blue:#326aca;color-scheme:dark;background:var(--bg);color:var(--ink);height:100vh;height:100dvh;display:grid;grid-template-columns:80px minmax(0,1fr)}
+#studio.light{--bg:#fff;--surface:#f3f4f6;--line:#dedfe3;--ink:#191a1d;--muted:#63656b;color-scheme:light}
+#studio button{cursor:pointer}
+#studio aside{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:16px}
+#studio .brand{width:56px;height:56px;object-fit:contain;background:white;border-radius:50%;padding:3px;margin-bottom:18px}
+#studio .tool{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:transparent;color:var(--ink);border:0;font-size:21px;text-decoration:none}
+#studio .tool:hover,#studio #restart{background:var(--surface)}
+#studio #theme{margin-top:auto}
+#studio main{min-height:0;display:flex;flex-direction:column;padding:0 clamp(14px,5vw,80px) 14px}
+#studio header{display:flex;gap:12px;align-items:center;min-height:60px;padding-right:46px;color:var(--muted);font-size:14px}
+#studio #position{margin-left:auto}
+#studio #history{overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
+#studio .thread,#studio #saved,#studio #composer,#studio #problem{width:min(100%,900px);margin:auto}
+#studio .thread p{white-space:pre-wrap;overflow-wrap:anywhere;margin:20px 0;line-height:1.7}
+#studio .thread .reply{margin-left:auto;width:fit-content;max-width:88%;background:var(--surface);padding:10px 18px;border-radius:22px}
+#studio #saved a{color:#6099f6}
+#studio.welcome main{justify-content:center;position:relative}
+#studio.welcome header{position:absolute;top:0}
+#studio.welcome #history{flex:0 1 auto}
+#studio.welcome .thread p:first-child{font-size:clamp(24px,2.6vw,36px);text-align:center;line-height:1.25;letter-spacing:-.03em;margin:12px 0 30px;font-weight:450}
+#studio #problem{color:#e65b54;text-align:center;margin:5px auto}
+#studio #composer{margin:0 auto}
+#studio .bar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);padding:9px 10px 9px 20px;border-radius:36px}
+#studio .bar:focus-within{border-color:#8888}
+#studio .bar:has(textarea[hidden]),#studio #actions:empty{display:none}
+#studio textarea{flex:1;min-width:0;resize:none;outline:0;border:0;background:none;color:inherit;font:inherit;line-height:26px;max-height:120px;padding:0}
+#studio textarea::placeholder{color:var(--muted)}
+#studio .model{font-size:14px;color:var(--muted)}
+#studio #send{background:var(--blue);color:white;font-size:23px;flex:none}
+#studio #actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+#studio .btn{border-radius:24px;padding:8px 16px}
+#studio .btn-outline-primary,#studio .btn-outline-secondary{color:var(--ink);border-color:var(--line);background:var(--surface)}
+#studio .btn:hover{border-color:var(--blue)}
+#studio footer{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+#studio dialog{width:min(960px,96vw);max-height:90vh;margin:auto;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:22px;background:var(--bg);color:var(--ink)}
+#studio dialog::backdrop{background:#111a;backdrop-filter:blur(6px)}
+#studio dialog :is(.form-control,.form-select,.destination-checkbox-panel),#studio #seo{background-color:var(--surface);color:var(--ink);border-color:var(--line)}
+#studio dialog .text-muted,#studio dialog .card-title{color:var(--muted)!important}
+#studio dialog .form-select{background-image:none;appearance:auto;padding-right:10px}
 #studio [data-list-add-category]{display:none}
-#studio iframe{width:100%;height:65vh;border:1px solid #dde5ee;border-radius:10px}
+#studio iframe{width:100%;height:58vh;border:1px solid var(--line);border-radius:12px;background:white}
 #studio .destination-checkbox-dropdown.open .destination-checkbox-panel{position:static}
+@media(max-width:700px){
+ #studio{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+ #studio aside{flex-direction:row;padding:8px 56px 8px 12px;border:0;border-bottom:1px solid var(--line);gap:8px}
+ #studio .brand{width:42px;height:42px;margin:0 auto 0 0}
+ #studio #theme{margin:0}
+ #studio header{min-height:40px;padding:0}
+ #studio .model,#studio.welcome header{display:none}
+ #studio dialog{padding:15px}
+ #studio .bar{padding:6px 6px 6px 14px}
+}
 </style>
-<div id="studio">
-  <a href="{{ route('admin.manager-lists.tours') }}">← Manager Tour Lists</a>
-  <div class="card mt-3 p-3 p-md-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h1 class="h4 mb-0"><i class="bi bi-stars text-primary"></i> Tour List Assistant</h1>
-      <span id="position" class="badge bg-primary"></span>
+</head>
+<body>
+<div id="studio" class="welcome">
+  <aside>
+    <img class="brand" src="{{ \App\Models\Setting::logoUrlOrDefault() }}" alt="{{ \App\Models\Setting::get('site_name','Tour Lists') }}">
+    <button class="tool" id="restart" title="New conversation" aria-label="New conversation"><i class="bi bi-pencil-square"></i></button>
+    <a class="tool" id="back" href="{{ route('admin.manager-lists.tours') }}" title="Manager Tour Lists" aria-label="Manager Tour Lists"><i class="bi bi-list-ul"></i></a>
+    <button class="tool" id="theme" aria-label="Switch theme"><i></i></button>
+  </aside>
+  <main>
+    <header>Tour List Assistant <span id="position"></span></header>
+    <div id="history">
+      <div id="saved"></div>
+      <div class="thread" role="log" aria-live="polite"></div>
+      <div id="review" hidden class="my-3">
+        <div id="seo" class="p-3 rounded mb-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <details class="mb-2"><summary>Review all generated text and FAQs</summary><div id="copyReview" class="p-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+        <iframe sandbox="" title="Public layout preview"></iframe>
+      </div>
     </div>
-    <div id="saved"></div>
-    <div class="thread" role="log" aria-live="polite"></div>
-    <div id="review" hidden class="my-3">
-      <div id="seo" class="p-3 bg-light mb-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
-      <details class="mb-2"><summary>Review all generated text and FAQs</summary><div id="copyReview" class="p-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
-      <iframe sandbox="" title="Public layout preview"></iframe>
-    </div>
-    <div id="problem" role="alert" class="text-danger my-2"></div>
+    <div id="problem" role="alert"></div>
     <form id="composer">
-      <textarea aria-label="Your answer" class="form-control" maxlength="2000" rows="2" placeholder="Type your answer…"></textarea>
-      <div class="d-flex flex-wrap gap-2 mt-2" id="actions"></div>
+      <div class="bar">
+        <textarea aria-label="Your answer" maxlength="2000" rows="1" autofocus></textarea>
+        <span class="model">{{ \App\Models\Setting::get('tour_ai_model') ?: 'gpt-4.1-mini' }}</span>
+        <button type="submit" id="send" class="tool"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+      </div>
+      <div id="actions"></div>
     </form>
-    <small class="text-muted mt-3">Only approved lists are saved. Check details before publishing. Prompts and listing details are sent to OpenAI.</small>
-  </div>
+    <footer>Prompts and listing details go to OpenAI. Only approved lists are saved.</footer>
+  </main>
   <dialog aria-labelledby="criteria-title">
     <form id="filters">
       <h2 class="h5" id="criteria-title">Choose matching packages</h2>
@@ -56,12 +116,34 @@
     save: @json(route('admin.tour-ai.save'))
  };
  let total, position=1, brief, draft={}, count=0, topics='', token, send, busy=false;
+ const studio=document.getElementById('studio'), theme=el('#theme'), historyPanel=el('#history');
+ const popup=window.frameElement?.closest('#tour-studio-popup');
+ function setTheme(light){
+    studio.classList.toggle('light',light);
+    theme.title=light?'Use dark mode':'Use light mode';
+    theme.setAttribute('aria-label',theme.title);
+    theme.firstElementChild.className=light?'bi bi-moon':'bi bi-sun';
+    try {localStorage.setItem('tour-studio-theme',light?'light':'dark')} catch {}
+ }
+ let light=false;
+ try {light=localStorage.getItem('tour-studio-theme')==='light'} catch {}
+ setTheme(light);
+ theme.onclick=()=>setTheme(!studio.classList.contains('light'));
+ if(popup) el('#back').onclick=e=>{e.preventDefault();popup.close()};
+ el('#restart').onclick=()=>{
+   if(!busy && (!total || position>total || confirm('Start again? Unsaved work will be lost.'))) location.reload();
+ };
+ box.oninput=()=>{box.style.height='auto'; box.style.height=box.scrollHeight+'px'};
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Escape' && popup && !modal.open){e.preventDefault();popup.close()}
+ });
+
  function say(text, reply=false) {
     const p=document.createElement('p');
     p.textContent=text;
     if(reply) p.className='reply';
     chat.append(p);
-    chat.scrollTop=chat.scrollHeight;
+    historyPanel.scrollTop=historyPanel.scrollHeight;
  }
  function action(label,fn,primary=false) {
     const b=document.createElement('button');
@@ -74,25 +156,29 @@
     if(busy) return;
     busy=true;
     el('#problem').textContent='';
-    box.disabled=true;
+    box.disabled=true; el('#send').disabled=true;
     const info=document.createElement('span');
     info.textContent='Working…'; info.className='spinner-border spinner-border-sm mt-2';
     actions.append(info);
     actions.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {await fn()} catch(e) {el('#problem').textContent=e.message}
     finally {
-      busy=false; info.remove(); box.disabled=false;
+      busy=false; info.remove(); box.disabled=false; el('#send').disabled=false; if(send && !modal.open) box.focus({preventScroll:true});
       actions.querySelectorAll('button').forEach(b=>b.disabled=false);
     }
  }
  function ask(question, callback=null, label='Send', placeholder='Type your answer…') {
     say(question);
     send=callback; actions.replaceChildren(); box.value=''; box.hidden=!send; box.placeholder=placeholder;
-    if(send) action(label,submit,true);
+        box.style.height='auto';
+    box.inputMode=question.startsWith('How many')?'numeric':'text';
+    el('#send').title=label;
+    el('#send').setAttribute('aria-label',label);
+    if(send && !busy) box.focus();
  }
  async function submit() {
     const value=box.value.trim();
-    if(value) say(value,true);
+    studio.classList.remove('welcome'); if(value) say(value,true);
     await send(value);
  }
  el('#composer').onsubmit=e=>{e.preventDefault(); if(send)run(submit)};
@@ -112,6 +198,7 @@
     return data;
  }
  function next() {
+    if(popup) popup.dataset.pending='1';
     filters.reset(); filters.dispatchEvent(new Event("change")); filters.querySelector(".destination-checkbox-dropdown").classList.remove("open"); draft={}; count=0; topics=''; token=null;
     el('#position').textContent='List '+position+' of '+total;
     ask('What should this list cover? Include a destination, travel style or audience.',async value=>{
@@ -181,7 +268,7 @@
       action('Publish',()=>save('published'));
       action('Back to review',preview);
     },true);
-    el('#review').scrollIntoView({block:'start'});
+    historyPanel.scrollTop=el('#review').getBoundingClientRect().top-historyPanel.getBoundingClientRect().top+historyPanel.scrollTop;
  }
  async function save(status){
     const data=new FormData();
@@ -189,10 +276,13 @@
     const result=await post(urls.save,data);
     const a=document.createElement('a');
     a.href=result.url;a.target='_blank';a.rel='noopener';a.className='d-block mb-2';
-    a.textContent=result.title+' · '+result.status;
-    el('#saved').append(a); el('#review').hidden=true; chat.replaceChildren();
+    a.textContent=result.title+' / '+result.status;
+    if(popup) popup.dataset.saved='1'; el('#saved').append(a); el('#review').hidden=true; chat.replaceChildren();
     if(++position<=total) next();
-    else ask('All '+total+' lists saved. Use the links above to review them.');
+    else {
+      if(popup) delete popup.dataset.pending;
+      ask('All '+total+' lists saved. Use the links above to review them.');
+    }
  }
  ask('How many tour lists would you like to create?',value=>{
     if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value))) throw Error('Enter a positive whole number.');
@@ -200,4 +290,4 @@
  },'Start','Enter a number, for example 3');
 })();
 </script>
-@endsection
+</body></html>
