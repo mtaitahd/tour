@@ -20,14 +20,21 @@ class TourAiTest extends TestCase
         $input = ['stage'=>'start','position'=>1,'total'=>1,'brief'=>'Three day safaris','faq_count'=>0];
         $generate = route('admin.tour-ai.generate');
         Http::preventStrayRequests();
+        $this->postJson($generate,['brief'=>'Hellow!']+$input)->assertOk()->assertJsonStructure(['reply']);
+        Http::assertNothingSent();
         $this->postJson($generate,$input)->assertUnprocessable();
         $this->post(route('admin.tour-ai.configure'), ['password'=>'fake-secret-for-tests','ai_model'=>'gpt-4.1-mini'])->assertRedirect();
         $this->assertNotSame('fake-secret-for-tests',Setting::get('tour_ai_secret'));
         $copy = ['title'=>'Three day safaris','slug'=>'three-days','caption'=>'Short breaks','introduction'=>'Explore the parks.'];
         $full = $copy + ['meta_title'=>'Three days in Tanzania','meta_description'=>'Compare short trips','meta_keywords'=>'short safaris','faqs'=>[]];
         $response = fn($data)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['text'=>json_encode($data)]]]]];
-        Http::fakeSequence()->push($response($copy))->push($response($full));
+        Http::fakeSequence()->push($response(['action'=>'reply','reply'=>'Which destination?']))
+            ->push($response(['action'=>'generate','reply'=>'']+$copy))
+            ->push($response(['action'=>'generate','reply'=>'']+$full));
+        $this->postJson($generate,['brief'=>'Can you explain?']+$input)->assertOk()->assertJson(['reply'=>'Which destination?']);
         $this->postJson($generate,$input)->assertOk()->assertJson($copy);
+        $this->postJson($generate,$input)->assertOk()->assertJson($copy);
+        Http::assertSentCount(2);
         $input['stage']='finish';
         $this->postJson($generate,$input+$copy)->assertUnprocessable();
         $input['duration_days']=3;

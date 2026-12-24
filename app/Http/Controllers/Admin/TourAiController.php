@@ -40,15 +40,32 @@ class TourAiController extends ManagerListController
             'faq_count'=>'required|integer|between:0,20', 'topics'=>'nullable|string|max:1200',
             'changes'=>'nullable|required_if:stage,revise|string|max:1500',
             'position'=>'required|integer|min:1', 'total'=>'required|integer|min:1',
+            'recent'=>'nullable|string|max:1500',
         ]);
+        $message = match ($context['stage']) {
+            'start'=>$context['brief'], 'finish'=>$context['topics'] ?? '', 'revise'=>$context['changes'],
+        };
+        if (preg_match('/^\s*(?:hi+|hey+|he+l+o+w*|habari|mambo|jambo|salama|hujambo|good (?:morning|afternoon|evening))(?:\s+(?:ai|there|yako|vipi))?[\s\p{P}\p{S}]*$/iu', $message)) {
+            return response()->json(['reply'=>'Hello! I can help with tour lists. What would you like to know?']);
+        }
         $full = $context['stage'] !== 'start';
         if ($full) {
             $data = $this->listingData($request);
-            $matches = (new ManagerList($data))->scopedTours()->limit(8)->pluck('title');
+            $matches = (new ManagerList($data))->scopedTours()
+                ->with(['destinations:id,name','activities:id,name','categories:id,name'])
+                ->orderBy('id')->limit(8)->get();
             if ($matches->isEmpty()) {
                 throw ValidationException::withMessages(['criteria'=>'No matching tours. Change criteria before generating.']);
             }
-            $context['matching_tour_titles'] = $matches;
+            $context['matching_tour_titles'] = $matches->pluck('title');
+            $context['matching_packages'] = $matches->map(fn ($tour) => [
+                'title'=>$tour->title, 'days'=>$tour->duration_days, 'level'=>$tour->tour_level,
+                'start'=>$tour->starting_point, 'end'=>$tour->ending_point,
+                'destinations'=>$tour->destinations->pluck('name')->take(12),
+                'activities'=>$tour->activities->pluck('name')->take(12),
+                'categories'=>$tour->categories->pluck('name')->take(12),
+                'overview'=>Str::limit(strip_tags((string)$tour->overview), 320),
+            ]);
             $context['previous'] = array_intersect_key($data, TourListWriter::FIELDS + ['faqs'=>true]);
             $context['criteria'] = [
                 'destinations'=>Destination::whereIn('id',$data['destination_ids'])->pluck('name'),
@@ -57,9 +74,25 @@ class TourAiController extends ManagerListController
                 'months'=>array_values(array_intersect_key(TourPackage::MONTHS,array_flip($data['available_months']))),
                 'days'=>$data['duration_days'], 'level'=>$data['tour_level'], 'rating'=>$data['physical_rating'],
             ];
+        } else {
+            $terms = collect(preg_split('/[^\pL\pN]+/u', $context['brief']))
+                ->filter(fn ($term)=>mb_strlen($term)>=3)
+                ->reject(fn ($term)=>in_array(mb_strtolower($term), ['the','and','for','tour','tours','list','create','please','show','what','can','you','are']))
+                ->unique()->take(6);
+            $context['site_examples'] = TourPackage::where('status','published')->where('no_robots',false)
+                ->when($terms->isNotEmpty(), fn ($q)=>$q->where(function ($sub) use ($terms) {
+                    foreach ($terms as $term) $sub->orWhere('title','like','%'.$term.'%');
+                }))->latest('id')->limit(8)->get(['title','duration_days','starting_point','tour_level']);
+            $context['destination_examples'] = Destination::whereHas('tours', fn ($q)=>$q
+                ->where('tour_packages.status','published')->where('tour_packages.no_robots',false))
+                ->orderBy('name')->limit(40)->pluck('name');
         }
-        $context['avoid_titles'] = ManagerList::latest('id')->limit(25)->pluck('title');
-        $result = $writer->write($context, $full);
+        $context['avoid_titles'] = ManagerList::where('status','published')->latest('id')->limit(25)->pluck('title');
+        $result = $writer->write($context, $full, (int)$request->user()->id);
+        if (($result['action'] ?? null) !== 'generate') {
+            return response()->json(['reply'=>Str::limit(trim(strip_tags((string)($result['reply'] ?? ''))),1200)
+                ?: 'Which destination or type of tour should we focus on?']);
+        }
         $rules = [];
         foreach (TourListWriter::FIELDS as $key=>$max) {
             if (!$full && str_starts_with($key, 'meta_')) continue;

@@ -278,7 +278,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     }
     filters.dispatchEvent(new Event('change'));
     filters.querySelector('.destination-checkbox-dropdown').classList.remove('open');
-    studio.classList.toggle('welcome',!total);
+    studio.classList.toggle('welcome',!total && !(item?.messages?.length>1));
     el('#position').textContent=total && position<=total?'List '+position+' of '+total:'';
     const steps={start,description,criteria,faq,details,ready,done};
     // Approval belongs to the last server preview. Never replay a save or generation.
@@ -397,8 +397,37 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     el('#send').setAttribute('aria-label',label);
     if(send && !busy) box.focus();
  }
+ function respond(text){
+    studio.classList.remove('welcome');
+    say(text);
+    box.value='';box.style.height='auto';syncSend();
+    questionTitle.textContent=text;
+    beep();
+ }
+ function smallTalk(value){
+    const words=value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const sw=/^(habari|mambo|hujambo|salama|jambo|niaje|shikamoo)( (yako|vipi|gani|za leo|ai))?$/.test(words);
+    const hello=/^(hi+|hey+|he+l+o+w*|good (morning|afternoon|evening)|how are you)( (ai|there|assistant))?$/.test(words);
+    const thanks=/^(thanks|thank you|asante|asante sana)$/.test(words);
+    const help=/^(help|msaada|what can you do|how does this work|unafanyaje kazi)$/.test(words);
+    if(!sw && !hello && !thanks && !help && words) return false;
+    const prompts={
+       start:['How many lists do you need? Choose a number below or type your own.','Unahitaji list ngapi? Chagua au andika idadi.'],
+       description:['Which destination or tour style should we cover? For example, family safaris in Tarangire.','Unahitaji list ya eneo au aina gani ya safari? Mfano, safari za familia Tarangire.'],
+       faq:['How many FAQs would you like, from 0 to 20?','Unahitaji maswali mangapi ya FAQ, kuanzia 0 hadi 20?'],
+       details:['Which topics should I cover? You can also skip this step.','Nizungumzie mada gani? Unaweza pia kuruka hatua hii.'],
+       ready:['Preview the list or tell me what to change.','Angalia preview au nieleze cha kubadilisha.'],
+       preview:['What should I change before approval?','Nirekebishe nini kabla ya kuidhinisha?']
+    };
+    const kiswahili=sw || /^(asante|msaada|unafanyaje)/.test(words);
+    const greeting=thanks?(kiswahili?'Karibu! ':'You’re welcome! '):sw?'Habari! ':hello?'Hello! ':'';
+    say(value,true);
+    respond(greeting+prompts[step][kiswahili?1:0]);
+    return true;
+ }
  async function submit() {
     const value=box.value.trim();
+    if(smallTalk(value))return;
     if(step==='start' && (!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))) throw Error('Enter a positive whole number.');
     if(step==='faq' && (!/^\d+$/.test(value)||Number(value)>20)) throw Error('Enter a whole number from 0 to 20.');
     studio.classList.remove('welcome');
@@ -427,6 +456,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  function payload(stage,changes='') {
     const data=new FormData(filters);
+    const recent=Array.from(chat.children).slice(0,-1).slice(-3)
+       .map(p=>(p.classList.contains('reply')?'User: ':'Assistant: ')+p.textContent).join('\n');
+    data.set('recent',Array.from(recent).slice(-1200).join(''));
     for(const [key,value] of Object.entries({...draft,stage,brief,position,total,faq_count:count,topics,changes})) {
       if(key==='faqs') value.forEach((faq,i)=>['question','answer'].forEach(k=>data.set('faqs['+i+']['+k+']',faq[k])));
       else data.set(key,value);
@@ -443,8 +475,12 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     step='description';
     ask('What should list '+position+' of '+total+' cover? Include a destination, travel style or audience.',async value=>{
       if(!value) throw Error('Describe your tour list first.');
+      const data=payload('start');
+      data.set('brief',value);
+      const result=await post(urls.generate,data);
+      if(result.reply)return respond(result.reply);
       brief=value;
-      draft=await post(urls.generate,payload('start'));
+      draft=result;
       say([draft.title,'/collections/'+draft.slug,draft.caption,draft.introduction].join('\n\n'));
       criteria();
       openCriteria();
@@ -496,7 +532,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
       action('Change criteria',()=>openCriteria());
  }
  async function generate(stage,changes='') {
-    draft=await post(urls.generate,payload(stage,changes));
+    const result=await post(urls.generate,payload(stage,changes));
+    if(result.reply)return respond(result.reply);
+    draft=result;
     el('#review').hidden=true;
     ready();
  }
