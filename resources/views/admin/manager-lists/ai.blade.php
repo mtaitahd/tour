@@ -6,7 +6,7 @@
 <title>Bulk AI - Master Listing</title>
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap/css/bootstrap.min.css') }}">
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap-icons/bootstrap-icons.css') }}">
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script defer src="{{ asset('assets/libs/sweetalert2/dist/sweetalert2.all.min.js') }}" onerror="this.onerror=null;this.src='{{ asset('public/assets/libs/sweetalert2/dist/sweetalert2.all.min.js') }}'"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.55 system-ui,sans-serif}
@@ -235,7 +235,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(refreshMatches)return;
     if(!loadingCriteria){
        loadingCriteria=(async()=>{
-          const res=await fetch(@json(route('admin.tour-ai.index',['criteria'=>1],false)),{headers:{'X-Requested-With':'XMLHttpRequest'}});
+          const res=await fetch(@json(route('admin.tour-ai.index',['criteria'=>1])),{headers:{'X-Requested-With':'XMLHttpRequest'}});
           const html=await res.text();
           if(!res.ok || !html.includes('data-tour-matches'))throw Error('Unable to load criteria. Check your session and try again.');
           el('#criteriaFields').innerHTML=html;
@@ -263,8 +263,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      review: @json(route('admin.tour-ai.review')),
      save: @json(route('admin.tour-ai.save')),
      matches: @json(route('admin.manager-lists.matches')),
-     bulkConfig: @json(route('admin.tour-bulk.config', ['master'=>'__MASTER__'], false)),
-     bulkProcess: @json(route('admin.tour-bulk.process', ['master'=>'__MASTER__'], false)),
+     bulkConfig: @json(route('admin.tour-bulk.config', ['master'=>'__MASTER__'])),
+     bulkProcess: @json(route('admin.tour-bulk.process', ['master'=>'__MASTER__'])),
      tours: @json(route('admin.manager-lists.tours')),
      editMaster: @json(route('admin.manager-lists.edit', ['manager_list'=>'__MASTER__'])),
      csrf: @json(csrf_token())
@@ -306,6 +306,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  el('#toggleChats').onclick=()=>showChats(true);
  el('#hideChats').onclick=()=>showChats(false);
+ function batchActive(){return bulk.running || (!!bulk.batch && !bulk.done)}
  function renderChats(){
     list.replaceChildren();
     if(!records.length) list.textContent='No chats yet';
@@ -317,12 +318,12 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        const status=document.createElement('small');
        status.textContent=(item.step==='done'?'Completed':'In progress')+' · '+new Date(item.time).toLocaleDateString();
        open.append(status);
-       open.onclick=()=>{if(!busy){if(item.id!==active) restore(item);showChats(false)}};
+       open.onclick=()=>{if(!busy && !batchActive()){if(item.id!==active) restore(item);showChats(false)}};
        del.innerHTML='<i class="bi bi-trash"></i>';
        del.title='Delete chat';
        del.setAttribute('aria-label','Delete chat '+item.title);
        del.onclick=()=>{
-          if(busy || !confirm('Delete this conversation and its unsaved work? Saved tour lists will remain.'))return;
+          if(busy || batchActive() || !confirm('Delete this conversation and its unsaved work? Saved tour lists will remain.'))return;
           records=records.filter(r=>r.id!==item.id);
           persist();
           if(active===item.id) restore(null);
@@ -345,6 +346,17 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     persist();
     if(redraw)renderChats();
  }
+ function publishedMaster(result){
+    if(!result || result.status!=='published')return null;
+    let id=String(result.id??'');
+    if(!/^\d+$/.test(id)){
+       for(const [value,pattern] of [[result.bulk_url,/\/tour-ai\/bulk\/(\d+)\/?$/],[result.url,/\/manager-lists\/(\d+)\/preview\/?$/]]){
+          if(!value)continue;
+          try{const url=new URL(value,location.href);if(url.origin===location.origin){const match=url.pathname.match(pattern);if(match){id=match[1];break}}}catch{}
+       }
+    }
+    return /^\d+$/.test(id) && Number(id)>0 ? {...result,id:Number(id)} : null;
+ }
  function addLink(result){
     const url=new URL(result.url,location.href);
     if(url.origin!==location.origin)return;
@@ -357,6 +369,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        if(bulk.origin!==location.origin)return;
        const link=document.createElement('a');
        link.href=bulk.href;link.target='_top';
+       link.onclick=e=>{const master=publishedMaster(result);if(master){e.preventDefault();if(!batchActive() && !bulk.batch)bulkSetup(master)}};
        link.className='btn btn-outline-primary mb-3';
        link.textContent='Bulk Create with AI';
        el('#saved').append(link);
@@ -365,6 +378,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
   function restore(item){
      restoring=true;
      clearTimeout(bulk.timer);
+     el('#bulkPanel').hidden=true;
      bulk={master:null,version:'',config:null,batch:null,idempotency:null,running:false,timer:null,done:false};
      active=item?.id || null;
     total=item?.total; position=item?.position||1; brief=item?.brief||'';
@@ -380,7 +394,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     const steps={start,description,criteria,faq,details,ready,done};
     // Approval belongs to the last server preview. Never replay a save or generation.
     const resume=['preview','approval'].includes(item?.step)?'ready':item?.step;
-    (steps[resume]||start)();
+    const savedMaster=publishedMaster(item?.bulk?.master || links.at(-1));
+    if(resume==='done' && savedMaster){step='done'}else (steps[resume]||start)();
     if(item?.messages?.length && item.step!=='start'){
        chat.replaceChildren();
        for(const [text,reply] of item.messages)say(text,reply);
@@ -389,9 +404,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      box.value=item?.input||'';box.oninput();
      restoring=false;renderChats();
      historyPanel.scrollTop=historyPanel.scrollHeight;
-     if(item?.bulk?.master)bulkSetup(item.bulk.master,item.bulk);
+     if(resume==='done' && savedMaster)bulkSetup(savedMaster,item.bulk||{});
   }
- el('#restart').onclick=()=>{if(!busy){restore(null);showChats(false)}};
+ el('#restart').onclick=()=>{if(!busy && !batchActive()){restore(null);showChats(false)}};
 
  filters.addEventListener('input',remember);
  filters.addEventListener('change',remember);
@@ -469,6 +484,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     remember();
  };
  document.addEventListener('keydown',e=>{
+   if(window.Swal?.isVisible?.())return;
    if(e.key==='Escape' && studio.classList.contains('showChats')){showChats(false);return}
    if(e.key==='Escape' && popup && !modal.open){e.preventDefault();popup.close()}
  });
@@ -688,7 +704,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(popup) popup.dataset.saved='1';
     el('#review').hidden=true;
     if(popup) delete popup.dataset.pending;
-    if(result.status==='published')bulkSetup(result);
+    if(result.status==='published')await bulkSetup(result);
     else done();
   }
   function done(){
@@ -700,7 +716,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
   function bulkBoxes(){return [...el('#bulkPoints').querySelectorAll('input[type="checkbox"]')]}
   function bulkVisibleBoxes(){return bulkBoxes().filter(b=>!b.parentElement.hidden)}
   function bulkSwal(options){
-     const api=window.parent?.Swal || window.Swal;
+     const api=window.Swal;
      if(api?.fire)return api.fire(options);
      const text=String(options.html||'').replace(/<[^>]+>/g,' ');
      if(options.showCancelButton)return Promise.resolve({isConfirmed:confirm(options.title+'\n\n'+text)});
@@ -717,12 +733,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      questionTitle.textContent=text;
      el('#stepNo').textContent='Bulk creation';
      el('#bulkPanel').hidden=false;
+     questionCard.scrollTop=0;
      questionCard.scrollIntoView({block:'nearest'});
      historyPanel.scrollTop=historyPanel.scrollHeight;
      if(!restoring)beep();
   }
   function enableBulkInputs(){
-     const running=bulk.running;
+     const running=bulk.running || !!bulk.batch;
      el('#bulkQuantity').disabled=running || bulk.done || !bulk.config;
      bulkBoxes().forEach(b=>b.disabled=running || bulk.done);
      el('#bulkSelectAll').disabled=running || bulk.done || !bulkBoxes().length;
@@ -738,7 +755,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      el('#bulkSelectedCount').textContent=selected+' selected';
      el('#bulkChosen').textContent=boxes.filter(b=>b.checked).map(b=>b.value).join(' / ');
      el('#bulkSelectAll').textContent=selected===boxes.length?'Deselect All':'Select All';
-     const ready=valid && selected>0 && cfg.matches>0 && cfg.has_key && !bulk.running && !bulk.done;
+     const ready=valid && !bulk.batch && selected>0 && cfg.matches>0 && cfg.has_key && !bulk.running && !bulk.done;
      el('#bulkConfirm').textContent=valid && selected
         ? 'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.'
         : '';
@@ -759,13 +776,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      el('#bulkProgressCounts').textContent='Total: '+requested+' · Created: '+created+' · Published: '+published+' · Remaining: '+remaining+' · Failed: '+failed+' · '+pct+'%';
      const list=el('#bulkCreatedList');
      list.replaceChildren();
-     for(const job of (jobs||[]).filter(j=>j.state==='published' && j.title)){
+     for(const job of (jobs||[]).filter(j=>j.state==='published' || j.state==='failed')){
         const row=document.createElement('div');
         if(job.url){
            const a=document.createElement('a');
            a.href=job.url;a.target='_blank';a.rel='noopener';a.className='d-block';a.textContent=job.title;
            row.append(a);
-        }else row.textContent=job.title;
+        }else row.textContent=job.title || (job.point+': '+(job.error||job.state));
         list.append(row);
      }
      updateBulk();
@@ -774,33 +791,29 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      clearTimeout(bulk.timer);
      bulk.running=false;
      if(popup){
-        delete popup.dataset.saved;
-        delete popup.dataset.pending;
         window.parent.postMessage({type:'tour-bulk-complete'},location.origin);
-        popup.close();
      }else location.assign(urls.tours);
-     setTimeout(()=>{location.assign(urls.tours)},400);
   }
   function finishBulk(stats){
      clearTimeout(bulk.timer);
      bulk.running=false;bulk.done=true;
      updateBulk();remember();
-     const ok=!stats.failed && stats.created===stats.requested && stats.requested>0;
+     const ok=!stats.failed && stats.published===stats.requested && stats.created===stats.requested && stats.requested>0;
      const rows='<ul class="list-group list-group-flush text-start mt-3">'
         +'<li class="list-group-item">Requested: '+stats.requested+'</li>'
         +'<li class="list-group-item">Created: '+stats.created+'</li>'
         +'<li class="list-group-item">Published: '+stats.published+'</li>'
         +'<li class="list-group-item">Failed: '+stats.failed+'</li></ul>';
      const options=ok?{
-        title:'Successfully Created!',
-        html:'<p>'+stats.requested+' tour listings have been successfully created and published.</p>'+rows,
+        title:'Successfully Created and Published!',
+        html:'<p><strong>Total: '+stats.published+' tour listings</strong></p><p>All requested listings are now published.</p>'+rows,
         icon:'success',confirmButtonText:'OK – View Tour Listings'
      }:{
         title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
         html:'<p>'+stats.created+' of '+stats.requested+' listings were created and published. '+stats.failed+' failed.</p>'+rows,
         icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
      };
-     bulkSwal(options).then(result=>{
+     bulkSwal({...options,allowOutsideClick:false,allowEscapeKey:false}).then(result=>{
         if(ok || !result?.isConfirmed){leaveBulk();return}
         retryBulk();
      });
@@ -816,7 +829,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      return json;
   }
   async function startBulk(){
-     if(bulk.running || bulk.done || !bulk.config)return;
+     if(bulk.running || bulk.done || bulk.batch || !bulk.config)return;
      const cfg=bulk.config, qty=el('#bulkQuantity'), n=qty.valueAsNumber;
      if(!Number.isSafeInteger(n) || n<1 || n>cfg.max_quantity){
         el('#bulkError').textContent='Enter a whole number from 1 to '+cfg.max_quantity+'.';return;
@@ -857,6 +870,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         renderBulkStats(result.stats,result.jobs);
         if(result.stats.complete){finishBulk(result.stats);return}
         bulk.running=false;updateBulk();remember();
+        if(result.stats.paused && !result.stats.pending && !result.stats.processing){el('#bulkError').textContent='Batch paused. Open this master in Manager Tour Lists to resume.';return;}
         bulk.timer=setTimeout(()=>pollBulk(),1200);
      }catch(e){
         bulk.running=false;updateBulk();
@@ -941,7 +955,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         const label=document.createElement('label');
         const input=document.createElement('input');
         input.type='checkbox';input.value=point;
-        input.checked=saved.points ? saved.points.includes(point) : true;
+        input.checked=saved.points ? saved.points.includes(point) : false;
         label.append(input,document.createTextNode(' '+point));
         container.append(label);
      }
@@ -951,7 +965,14 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      updateBulk();remember();
   }
   async function bulkSetup(result,saved={}){
+     const master=publishedMaster(result);
      clearTimeout(bulk.timer);
+     if(!master){
+        step='done';showBulkPanel('Master already published');
+        el('#bulkError').textContent='The saved chat has no valid master ID. Choose this published master from Manager Tour Lists.';
+        el('#bulkLaunch').disabled=true;return;
+     }
+     result=master;
      bulk={master:{id:result.id,title:result.title,status:result.status},version:result.version||'',
         config:null,batch:saved.batch||null,
         idempotency:saved.idempotency||(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),
@@ -960,15 +981,26 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      showBulkPanel('Number of Listings to Create');
      el('#bulkMaster').textContent='Master: '+result.title;
      el('#bulkLaunch').disabled=true;
+     el('#bulkError').textContent='';
+     el('#bulkMatches').textContent='Loading quantity and Starting Points...';
+     el('#bulkPoints').replaceChildren();
+     el('#bulkProgress').hidden=true;
+     el('#bulkQuantity').disabled=true;
+     const current=bulk,controller=new AbortController();
+     const timeout=setTimeout(()=>controller.abort(),20000);
      try{
-        const res=await fetch(masterUrl(urls.bulkConfig,result.id),{headers:{Accept:'application/json'}});
+        const res=await fetch(masterUrl(urls.bulkConfig,result.id),{signal:controller.signal,cache:'no-store',headers:{Accept:'application/json'}});
         const cfg=await res.json();
         if(!res.ok)throw Error(cfg.message||'Unable to load Starting Points.');
+        if(bulk!==current)return;
         renderBulkConfig(cfg,saved);
-        if(saved.batch && !bulk.done)pollBulk(true);
+        if(saved.batch)pollBulk(true);
      }catch(e){
-        el('#bulkError').textContent=e.message+' Refresh the editor to retry.';
-     }
+        if(bulk!==current)return;
+        el('#bulkMatches').textContent='';
+        const error=el('#bulkError');error.textContent=e.message+' ';
+        const retry=document.createElement('button');retry.type='button';retry.className='btn btn-sm btn-outline-primary';retry.textContent='Retry loading';retry.onclick=()=>bulkSetup(result,saved);error.append(retry);
+     }finally{clearTimeout(timeout)}
   }
   el('#bulkQuantity').oninput=()=>{el('#bulkError').textContent='';updateBulk();remember()};
   el('#bulkPoints').onchange=()=>{el('#bulkError').textContent='';updateBulk();remember()};

@@ -125,6 +125,10 @@ class TourAiController extends ManagerListController
         }
         $this->checkCopy($data);
         $data['status'] = $request->status;
+        if ($request->status === 'published') {
+            app(\App\Services\TourAudienceBatch::class)->ensureSchema();
+            $data['is_new'] = true;
+        }
         $list = ManagerList::create($data);
         $request->session()->forget('tour_ai_review');
         return response()->json(['id'=>$list->id,'title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list), 'bulk_url'=>route('admin.tour-bulk.show',$list)]);

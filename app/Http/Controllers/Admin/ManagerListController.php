@@ -32,7 +32,7 @@ class ManagerListController extends Controller
                 ->latest('id')->simplePaginate(25, ['id','title'], 'page', (int) ($input['page'] ?? 1));
             return response()->json([
                 'items'=>$masters->map(fn ($master)=>[
-                    'title'=>$master->title,'url'=>route('admin.tour-bulk.show',$master,false),
+                    'title'=>$master->title,'url'=>route('admin.tour-bulk.show',$master),
                 ])->values(),
                 'more'=>$masters->hasMorePages(),
             ]);
@@ -53,7 +53,7 @@ class ManagerListController extends Controller
         $query = ManagerList::where('content_type', $type);
         if ($hasNew) {
             $query->orderByRaw('CASE WHEN is_new = 1 THEN 0 ELSE 1 END ASC')
-                ->orderByRaw('CASE WHEN is_new = 1 THEN created_at END DESC');
+                ->orderByRaw('CASE WHEN is_new = 1 THEN created_at END DESC')->orderByRaw('CASE WHEN is_new = 1 THEN id END DESC');
         }
         $lists = $query->orderBy('order')->orderBy('title')->paginate(25, $columns);
         return view('admin.manager-lists.index', ['lists' => $lists, 'listType' => $type]);

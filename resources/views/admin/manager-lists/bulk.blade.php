@@ -76,7 +76,7 @@ body:has(#bulkStudio[open]){overflow:hidden}
  root.addEventListener('cancel',event=>{event.preventDefault();location.assign(el('.btn-close').href)});
  root.showModal();
  const qty=el('#quantity'), launch=el('#launch'), boxes=[...root.querySelectorAll('.point input')];
- const matches=@json($matches), version=@json($version), toursUrl=@json(route('admin.manager-lists.tours'));
+ const matches=@json($matches);let version=@json($version);const toursUrl=@json(route('admin.manager-lists.tours'));
  let timer, running=false, revision=0, batch=null, finished=false, idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  function update(){
     const n=qty.valueAsNumber, valid=qty.checkValidity(), selected=boxes.filter(b=>b.checked).length;
@@ -102,7 +102,7 @@ body:has(#bulkStudio[open]){overflow:hidden}
  el('#clearPoints').onclick=()=>{boxes.forEach(b=>b.checked=false);update()};
  el('#bulkForm').oninput=update;
  el('#bulkForm').onchange=update;
- function render(result){
+ function render(result,command){
     const jobs=result.jobs||[], stats=result.stats||{};
     if(!jobs.length)return;
     el('#jobs').hidden=false;
@@ -124,28 +124,32 @@ body:has(#bulkStudio[open]){overflow:hidden}
     el('[data-command="resume"]').hidden=!stats.paused;
     el('[data-command="retry"]').hidden=!stats.failed;
     running=!!stats.remaining;
-    el('#bulkForm').hidden=running && !stats.paused;
+    el('#bulkForm').hidden=running || !!stats.failed;
     update();
+    if(command==='status' && stats.complete && !stats.failed){
+       batch=null;finished=false;idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);return;
+    }
     if(stats.complete && !finished){
        finished=true;
-       const ok=!stats.failed && stats.created===stats.requested;
+       const ok=!stats.failed && stats.published===stats.requested && stats.created===stats.requested && stats.requested>0;
        const html='<ul class="list-group list-group-flush text-start mt-3">'
          +'<li class="list-group-item">Requested: '+stats.requested+'</li>'
          +'<li class="list-group-item">Created: '+stats.created+'</li>'
          +'<li class="list-group-item">Published: '+stats.published+'</li>'
          +'<li class="list-group-item">Failed: '+stats.failed+'</li></ul>';
        const options=ok?{
-          title:'Successfully Created!',
-          html:'<p>'+stats.requested+' tour listings have been successfully created and published.</p>'+html,
+          title:'Successfully Created and Published!',
+          html:'<p><strong>Total: '+stats.published+' tour listings</strong></p><p>All requested listings are now published.</p>'+html,
           icon:'success',confirmButtonText:'OK – View Tour Listings'
        }:{
           title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
           html:'<p>Created '+stats.created+' of '+stats.requested+' listings. '+stats.failed+' failed.</p>'+html,
           icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
        };
-       (window.Swal?.fire||window.alert.bind(window))(options).then?.(result=>{
-          if(ok || !result.isConfirmed){location.assign(toursUrl);return}
-          send('retry');
+       const show=window.Swal?.fire ? window.Swal.fire({...options,target:root,allowOutsideClick:false,allowEscapeKey:false}) : Promise.resolve({isConfirmed:ok ? (alert(options.title+'\nPublished: '+stats.published),true) : confirm(options.title+'\nRetry failed listings?')});
+       show.then(result=>{
+          if(ok || !result.isConfirmed){if(window.frameElement){window.parent.postMessage({type:'tour-bulk-complete'},location.origin)}else location.assign(toursUrl);return}
+          finished=false;send('retry');
        });
        return;
     }
@@ -153,12 +157,13 @@ body:has(#bulkStudio[open]){overflow:hidden}
  }
  async function send(command){
     if(running && command==='start')return;
+    if(command==='retry')finished=false;
     const current=++revision;
     clearTimeout(timer);
     const data=command==='start'?new FormData(el('#bulkForm')):new FormData();
     data.set('command',command);data.set('version',version);
     if(batch)data.set('batch',batch);
-    if(command==='start')data.set('idempotency',idempotency);
+    if(command==='start'){data.set('idempotency',idempotency);running=true;update();}
     if(['start','retry'].includes(command))data.set('publish','1');
     el('#bulkError').textContent='';
     try{
@@ -168,18 +173,19 @@ body:has(#bulkStudio[open]){overflow:hidden}
        const result=await res.json();
        if(!res.ok)throw Error(res.status>=500?'Server error. Check the log.':Object.values(result.errors||{}).flat().join(' ')||result.message);
        if(current!==revision)return;
-       batch=result.batch||batch;
-       render(result);
+       batch=result.batch||batch;version=result.version||version;
+       render(result,command);
     }catch(error){
        if(current===revision){
           el('#bulkError').textContent=error.message+' Check progress or retry.';
           running=false;update();
+          if(batch && command!=='start')timer=setTimeout(()=>send('status'),3000);
        }
     }
  }
  el('#bulkForm').onsubmit=e=>{e.preventDefault();if(!launch.disabled)send('start')};
  root.querySelectorAll('[data-command]').forEach(b=>b.onclick=()=>send(b.dataset.command));
- update();send('status');
+ update();send('status');root.dataset.ready='yes';window.frameElement?.dispatchEvent(new Event('studio-ready'));
 })();
 </script>
 @endsection

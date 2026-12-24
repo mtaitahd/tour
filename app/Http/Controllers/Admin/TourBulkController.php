@@ -53,7 +53,7 @@ class TourBulkController extends Controller
             abort_unless($this->batch->version($master)===$request->version,409,'Refresh the approved master first.');
             if ($batch) {
                 $this->batch->jobs($master->id,$batch)->where('user_id',$user->id)
-                    ->where('state','failed')->update(['state'=>'pending','error'=>null,'version'=>$request->version]);
+                    ->where('state','failed')->whereNull('listing_id')->update(['state'=>'pending','error'=>null,'version'=>$request->version]);
             }
         }
         if ($batch) {
