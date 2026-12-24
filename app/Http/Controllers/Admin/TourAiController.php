@@ -127,6 +127,6 @@ class TourAiController extends ManagerListController
         $data['status'] = $request->status;
         $list = ManagerList::create($data);
         $request->session()->forget('tour_ai_review');
-        return response()->json(['title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list), 'bulk_url'=>route('admin.tour-bulk.show',$list)]);
+        return response()->json(['id'=>$list->id,'title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list), 'bulk_url'=>route('admin.tour-bulk.show',$list)]);
     }
 }

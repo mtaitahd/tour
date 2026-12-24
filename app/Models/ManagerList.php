@@ -14,10 +14,11 @@ class ManagerList extends Model
         'title', 'slug', 'content_type', 'caption', 'introduction',
         'category_ids', 'destination_ids', 'duration_days', 'physical_rating', 'tour_level',
         'available_months', 'activity_ids', 'page_ids', 'faqs', 'meta_title', 'meta_description',
-        'meta_keywords', 'no_robots', 'status', 'order',
+        'meta_keywords', 'no_robots', 'status', 'order', 'is_new',
     ];
 
     protected $casts = [
+        'is_new' => 'boolean',
         'category_ids' => 'array',
         'destination_ids' => 'array',
         'duration_days' => 'integer',

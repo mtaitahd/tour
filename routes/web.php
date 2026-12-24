@@ -84,8 +84,9 @@ Route::middleware(['auth', 'panel-access', 'active', 'force-password-change'])->
     });
 
     Route::middleware('permission:manager-lists')->group(function () {
+        Route::get('tour-ai/bulk/{master}/config', [\App\Http\Controllers\Admin\TourBulkController::class,'config'])->name('tour-bulk.config');
         Route::get('tour-ai/bulk/{master}', [\App\Http\Controllers\Admin\TourBulkController::class,'show'])->name('tour-bulk.show');
-        Route::post('tour-ai/bulk/{master}', [\App\Http\Controllers\Admin\TourBulkController::class,'process'])->middleware('throttle:40,1')->name('tour-bulk.process');
+        Route::post('tour-ai/bulk/{master}', [\App\Http\Controllers\Admin\TourBulkController::class,'process'])->middleware('throttle:120,1')->name('tour-bulk.process');
         Route::prefix('tour-ai')->name('tour-ai.')->controller(\App\Http\Controllers\Admin\TourAiController::class)->group(function () {
             Route::get('/', 'assistant')->name('index');
             Route::post('generate', 'generate')->middleware('throttle:15,1')->name('generate');

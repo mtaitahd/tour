@@ -27,6 +27,7 @@
       #bulk-options a{overflow-wrap:anywhere}
       #bulk-options [hidden]{display:none}
       body:has(#bulk-picker[open]){overflow:hidden}
+      .tour-list-new{background:#16a34a!important;color:#fff!important;border:1px solid #0f7a35;letter-spacing:.03em}
     </style>
     <script>
     (() => {
@@ -135,6 +136,13 @@
         };
         popup.querySelector('button').onclick=()=>popup.close();
         popup.onclose=()=>{if(popup.dataset.saved && !popup.dataset.pending) location.reload()};
+        window.addEventListener('message',event=>{
+            if(event.origin!==location.origin || event.data?.type!=='tour-bulk-complete')return;
+            delete popup.dataset.saved;
+            delete popup.dataset.pending;
+            if(popup.open)popup.close();
+            location.assign(@json(route('admin.manager-lists.tours')));
+        });
     })();
     </script>
     @endif
@@ -148,7 +156,7 @@
         @forelse($lists as $list)
             <tr>
                 <td><strong>{{ $list->title }}</strong><div class="small text-muted">{{ $list->slug }}</div></td>
-                <td><span class="badge {{ $list->status === 'published' ? 'bg-success' : 'bg-secondary' }}">{{ ucfirst($list->status) }}</span></td>
+                <td><span class="badge {{ $list->status === 'published' ? 'bg-success' : 'bg-secondary' }}">{{ ucfirst($list->status) }}</span>@if(!empty($list->is_new)) <span class="badge ms-1 tour-list-new" title="Newly created">NEW</span>@endif</td>
                 <td>@if($list->status === 'published')<a href="{{ route('manager-lists.show', $list->slug) }}" target="_blank">/collections/{{ $list->slug }} <i class="bi bi-box-arrow-up-right"></i></a>@else<span class="text-muted">Not public</span>@endif</td>
                 <td class="text-end{{ $listType === 'tours' ? ' text-nowrap' : '' }}">
                     @if($listType === 'tours')

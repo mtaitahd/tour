@@ -6,6 +6,7 @@
 <title>Bulk AI - Master Listing</title>
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap/css/bootstrap.min.css') }}">
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap-icons/bootstrap-icons.css') }}">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.55 system-ui,sans-serif}
@@ -110,6 +111,18 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 @media(max-width:700px){#studio #questionCard{padding:14px}#studio footer{font-size:10px}}
 @media(max-height:500px){#studio #questionCard{max-height:63dvh}#studio footer{display:none}}
 #studio :is(dialog,#questionCard),#studio #questionCard .bar{border-radius:0}
+#studio #bulkPanel{padding-right:4px;scrollbar-width:thin}
+#studio #bulkPanel [hidden]{display:none!important}
+#studio #bulkPanel .bulk-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:6px;max-height:190px;overflow:auto;border:1px solid var(--line);padding:10px}
+#studio #bulkPanel .bulk-points label{display:flex;align-items:center;gap:6px;margin:0;padding:6px 8px;border:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+#studio #bulkPanel .bulk-points label:has(:checked){background:var(--surface);border-color:var(--blue)}
+#studio #bulkPanel .bulk-points label[hidden]{display:none}
+#studio #bulkPanel .question-number{color:var(--muted);font-weight:600;font-size:13px}
+#studio #bulkPanel :is(input,button,.bulk-points){border-radius:0}
+#studio #bulkPanel .btn-sm{padding:4px 10px;font-size:13px}
+#studio #bulkPanel .progress{height:10px;background:var(--surface);border-radius:0}
+#studio #bulkPanel .progress-bar{background:#16a34a}
+@media(max-height:500px){#studio #bulkPoints{max-height:120px}}
 </style>
 </head>
 <body>
@@ -147,6 +160,37 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
       <div id="stepNo"></div>
       <h2 id="questionTitle" aria-live="polite"></h2>
       <div id="quick"></div>
+      <div id="bulkPanel" hidden>
+        <div class="question-number" id="bulkStep">Bulk creation</div>
+        <div id="bulkMaster" class="small text-muted mt-1"></div>
+        <div id="bulkMatches" class="small my-2" role="status" aria-live="polite"></div>
+        <div id="bulkSuggestions" class="mb-3"></div>
+        <label for="bulkQuantity" class="form-label fw-semibold d-block mb-1">Number of Listings to Create</label>
+        <input id="bulkQuantity" name="quantity" type="number" min="1" max="50" step="1" required inputmode="numeric" class="form-control" style="max-width:220px" placeholder="Enter a number">
+        <div class="small text-muted mt-1">Enter the exact quantity. It is never changed automatically.</div>
+        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mt-3 mb-2">
+          <label class="form-label fw-semibold mb-0">Starting Points <span id="bulkSelectedCount" class="badge bg-secondary">0 selected</span></label>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="bulkSelectAll">Select All</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="bulkDeselectAll">Deselect All</button>
+          </div>
+        </div>
+        <input id="bulkPointSearch" type="search" class="form-control mb-2" placeholder="Search Starting Points" aria-label="Search Starting Points">
+        <div id="bulkPoints" class="bulk-points" role="group" aria-label="Starting Points"></div>
+        <div id="bulkChosen" class="small text-muted my-2" style="overflow-wrap:anywhere"></div>
+        <div id="bulkConfirm" class="small fw-semibold my-2" role="status" aria-live="polite"></div>
+        <div id="bulkError" class="text-danger small my-2" role="alert"></div>
+        <div id="bulkProgress" hidden class="my-3" role="status" aria-live="polite">
+          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span id="bulkProgressTitle">Creating and publishing listings...</span>
+          <div id="bulkProgressLine" class="fw-semibold my-1"></div>
+          <div class="progress"><div id="bulkProgressBar" class="progress-bar" style="width:0%"></div></div>
+          <div id="bulkProgressCounts" class="small text-muted mt-2"></div>
+          <div id="bulkCreatedList" class="small mt-2"></div>
+        </div>
+        <div id="bulkActions" class="d-flex flex-wrap gap-2 mt-3">
+          <button type="button" id="bulkLaunch" class="btn btn-success" disabled>Create &amp; Publish 1 Listing</button>
+        </div>
+      </div>
     <div id="problem" role="alert"></div>
     <form id="composer">
       <div class="bar">
@@ -214,12 +258,19 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        el('#criteriaFields').append(retry);
     }
  }
- const urls = {
-    generate: @json(route('admin.tour-ai.generate')),
-    review: @json(route('admin.tour-ai.review')),
-    save: @json(route('admin.tour-ai.save'))
- };
- let total, position=1, brief, draft={}, count=0, topics='', token, send, busy=false;
+  const urls = {
+     generate: @json(route('admin.tour-ai.generate')),
+     review: @json(route('admin.tour-ai.review')),
+     save: @json(route('admin.tour-ai.save')),
+     matches: @json(route('admin.manager-lists.matches')),
+     bulkConfig: @json(route('admin.tour-bulk.config', ['master'=>'__MASTER__'], false)),
+     bulkProcess: @json(route('admin.tour-bulk.process', ['master'=>'__MASTER__'], false)),
+     tours: @json(route('admin.manager-lists.tours')),
+     editMaster: @json(route('admin.manager-lists.edit', ['manager_list'=>'__MASTER__'])),
+     csrf: @json(csrf_token())
+  };
+  const masterUrl=(template,id)=>new URL(template.replace('__MASTER__',id),location.href).href;
+  let total, position=1, brief, draft={}, count=0, topics='', token, send, busy=false;
  const studio=document.getElementById('studio'), theme=el('#theme'), historyPanel=el('#history');
  const popup=window.frameElement?.closest('#tour-studio-popup');
  function setTheme(light){
@@ -236,7 +287,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  if(popup) el('#back').onclick=e=>{e.preventDefault();popup.close()};
  const key='tour-ai:v1:'+location.pathname+':'+studio.dataset.user;
  const list=el('#chats');
- let records=[],active=null,step='description',restoring=false,links=[];
+  let records=[],active=null,step='description',restoring=false,links=[];
+  let bulk={master:null,version:'',config:null,batch:null,idempotency:null,running:false,timer:null,done:false};
  function warning(){
     el('#storageWarning').textContent='Chat storage unavailable. Keep this tab open to retain your work.';
  }
@@ -283,9 +335,11 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(restoring || (!active && !total && !box.value.trim()))return;
     active ||= Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     const title=(draft.title || brief || (total? 'Tour lists · '+total:'New tour list')).slice(0,100);
-    const state={id:active,title,time:Date.now(),step,total,position,brief,draft,count,topics,links:[...links],
-       input:box.value,criteria:refreshMatches?[...new FormData(filters)]:savedCriteria,
-       messages:Array.from(chat.children,p=>[p.textContent,p.classList.contains('reply')])};
+     const state={id:active,title,time:Date.now(),step,total,position,brief,draft,count,topics,links:[...links],
+        input:box.value,criteria:refreshMatches?[...new FormData(filters)]:savedCriteria,
+        bulk:bulk.master?{master:bulk.master,idempotency:bulk.idempotency,batch:bulk.batch,done:bulk.done,
+            quantity:el('#bulkQuantity').value,points:bulkBoxes().filter(b=>b.checked).map(b=>b.value)}:null,
+        messages:Array.from(chat.children,p=>[p.textContent,p.classList.contains('reply')])};
     const redraw=records[0]?.id!==active || records[0]?.title!==title || records[0]?.step!==step;
     records=[state,...records.filter(r=>r.id!==active)];
     persist();
@@ -308,9 +362,11 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        el('#saved').append(link);
     }
  }
- function restore(item){
-    restoring=true;
-    active=item?.id || null;
+  function restore(item){
+     restoring=true;
+     clearTimeout(bulk.timer);
+     bulk={master:null,version:'',config:null,batch:null,idempotency:null,running:false,timer:null,done:false};
+     active=item?.id || null;
     total=item?.total; position=item?.position||1; brief=item?.brief||'';
     draft=item?.draft||{};count=item?.count||0;topics=item?.topics||'';token=null;
     links=[...(item?.links||[])];
@@ -330,10 +386,11 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        for(const [text,reply] of item.messages)say(text,reply);
        if(resume!==item.step)say('Preview this list again to approve it.');
     }
-    box.value=item?.input||'';box.oninput();
-    restoring=false;renderChats();
-    historyPanel.scrollTop=historyPanel.scrollHeight;
- }
+     box.value=item?.input||'';box.oninput();
+     restoring=false;renderChats();
+     historyPanel.scrollTop=historyPanel.scrollHeight;
+     if(item?.bulk?.master)bulkSetup(item.bulk.master,item.bulk);
+  }
  el('#restart').onclick=()=>{if(!busy){restore(null);showChats(false)}};
 
  filters.addEventListener('input',remember);
@@ -631,21 +688,307 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(popup) popup.dataset.saved='1';
     el('#review').hidden=true;
     if(popup) delete popup.dataset.pending;
-    done();
- }
- function done(){
-    step='done';el('#position').textContent='';
-    ask(links.at(-1)?.status==='published'
-       ? 'Master published. Choose Bulk Create with AI above to enter the quantity and select Starting Points.'
-       : 'Draft saved. Publish it in Manager Tour Lists before starting bulk creation.');
- }
- function start(){
+    if(result.status==='published')bulkSetup(result);
+    else done();
+  }
+  function done(){
+     step='done';el('#position').textContent='';
+     const last=links.at(-1);
+     if(last?.status==='published'){bulkSetup(last);return}
+     ask('Draft saved. Publish it in Manager Tour Lists before starting bulk creation.');
+  }
+  function bulkBoxes(){return [...el('#bulkPoints').querySelectorAll('input[type="checkbox"]')]}
+  function bulkVisibleBoxes(){return bulkBoxes().filter(b=>!b.parentElement.hidden)}
+  function bulkSwal(options){
+     const api=window.parent?.Swal || window.Swal;
+     if(api?.fire)return api.fire(options);
+     const text=String(options.html||'').replace(/<[^>]+>/g,' ');
+     if(options.showCancelButton)return Promise.resolve({isConfirmed:confirm(options.title+'\n\n'+text)});
+     alert(options.title+'\n\n'+text);
+     return Promise.resolve({isConfirmed:true});
+  }
+  function showBulkPanel(text){
+     send=null;syncSend();
+     actions.replaceChildren();
+     box.value='';box.hidden=true;box.disabled=true;
+     quick.replaceChildren();
+     el('#problem').textContent='';
+     showQuestion(text);
+     questionTitle.textContent=text;
+     el('#stepNo').textContent='Bulk creation';
+     el('#bulkPanel').hidden=false;
+     questionCard.scrollIntoView({block:'nearest'});
+     historyPanel.scrollTop=historyPanel.scrollHeight;
+     if(!restoring)beep();
+  }
+  function enableBulkInputs(){
+     const running=bulk.running;
+     el('#bulkQuantity').disabled=running || bulk.done || !bulk.config;
+     bulkBoxes().forEach(b=>b.disabled=running || bulk.done);
+     el('#bulkSelectAll').disabled=running || bulk.done || !bulkBoxes().length;
+     el('#bulkDeselectAll').disabled=running || bulk.done || !bulkBoxes().length;
+     el('#bulkPointSearch').disabled=running || bulk.done;
+  }
+  function updateBulk(){
+     const cfg=bulk.config;
+     if(!cfg)return;
+     const qty=el('#bulkQuantity'), n=qty.valueAsNumber;
+     const valid=Number.isSafeInteger(n) && n>=1 && n<=cfg.max_quantity && qty.checkValidity();
+     const boxes=bulkBoxes(), selected=boxes.filter(b=>b.checked).length;
+     el('#bulkSelectedCount').textContent=selected+' selected';
+     el('#bulkChosen').textContent=boxes.filter(b=>b.checked).map(b=>b.value).join(' / ');
+     el('#bulkSelectAll').textContent=selected===boxes.length?'Deselect All':'Select All';
+     const ready=valid && selected>0 && cfg.matches>0 && cfg.has_key && !bulk.running && !bulk.done;
+     el('#bulkConfirm').textContent=valid && selected
+        ? 'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.'
+        : '';
+     const launch=el('#bulkLaunch');
+     launch.disabled=!ready;
+     launch.textContent='Create & Publish '+(valid?n+' '+(n===1?'Listing':'Listings'):'Listings');
+     enableBulkInputs();
+  }
+  function renderBulkStats(stats, jobs){
+     stats=stats||{};
+     const requested=stats.requested||0, created=stats.created||0, failed=stats.failed||0;
+     const remaining=stats.remaining||0, published=stats.published||0, pct=stats.percentage||0;
+     el('#bulkProgress').hidden=false;
+     el('#bulkProgressTitle').textContent=stats.complete?'Creation finished':'Creating and publishing listings...';
+     el('#bulkProgressLine').textContent=created+' of '+requested+' listings completed.';
+     el('#bulkProgressBar').style.width=pct+'%';
+     el('#bulkProgressBar').style.background=failed?'#b42318':'#16a34a';
+     el('#bulkProgressCounts').textContent='Total: '+requested+' · Created: '+created+' · Published: '+published+' · Remaining: '+remaining+' · Failed: '+failed+' · '+pct+'%';
+     const list=el('#bulkCreatedList');
+     list.replaceChildren();
+     for(const job of (jobs||[]).filter(j=>j.state==='published' && j.title)){
+        const row=document.createElement('div');
+        if(job.url){
+           const a=document.createElement('a');
+           a.href=job.url;a.target='_blank';a.rel='noopener';a.className='d-block';a.textContent=job.title;
+           row.append(a);
+        }else row.textContent=job.title;
+        list.append(row);
+     }
+     updateBulk();
+  }
+  function leaveBulk(){
+     clearTimeout(bulk.timer);
+     bulk.running=false;
+     if(popup){
+        delete popup.dataset.saved;
+        delete popup.dataset.pending;
+        window.parent.postMessage({type:'tour-bulk-complete'},location.origin);
+        popup.close();
+     }else location.assign(urls.tours);
+     setTimeout(()=>{location.assign(urls.tours)},400);
+  }
+  function finishBulk(stats){
+     clearTimeout(bulk.timer);
+     bulk.running=false;bulk.done=true;
+     updateBulk();remember();
+     const ok=!stats.failed && stats.created===stats.requested && stats.requested>0;
+     const rows='<ul class="list-group list-group-flush text-start mt-3">'
+        +'<li class="list-group-item">Requested: '+stats.requested+'</li>'
+        +'<li class="list-group-item">Created: '+stats.created+'</li>'
+        +'<li class="list-group-item">Published: '+stats.published+'</li>'
+        +'<li class="list-group-item">Failed: '+stats.failed+'</li></ul>';
+     const options=ok?{
+        title:'Successfully Created!',
+        html:'<p>'+stats.requested+' tour listings have been successfully created and published.</p>'+rows,
+        icon:'success',confirmButtonText:'OK – View Tour Listings'
+     }:{
+        title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
+        html:'<p>'+stats.created+' of '+stats.requested+' listings were created and published. '+stats.failed+' failed.</p>'+rows,
+        icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
+     };
+     bulkSwal(options).then(result=>{
+        if(ok || !result?.isConfirmed){leaveBulk();return}
+        retryBulk();
+     });
+  }
+  async function bulkPost(data){
+     const res=await fetch(masterUrl(urls.bulkProcess,bulk.master.id),{
+        method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':urls.csrf},body:data
+     });
+     const json=await res.json().catch(()=>null);
+     if(!res.ok || !json)throw Error(res.status===429?'Too many requests. Wait a moment and retry.'
+        :res.status>=500?'Server error. Check the log and retry.'
+        :Object.values(json?.errors||{}).flat().join(' ') || json?.message || 'Bulk creation failed. Retry.');
+     return json;
+  }
+  async function startBulk(){
+     if(bulk.running || bulk.done || !bulk.config)return;
+     const cfg=bulk.config, qty=el('#bulkQuantity'), n=qty.valueAsNumber;
+     if(!Number.isSafeInteger(n) || n<1 || n>cfg.max_quantity){
+        el('#bulkError').textContent='Enter a whole number from 1 to '+cfg.max_quantity+'.';return;
+     }
+     const points=bulkBoxes().filter(b=>b.checked).map(b=>b.value);
+     if(!points.length){el('#bulkError').textContent='Select at least one Starting Point.';return}
+     if(!cfg.matches){el('#bulkError').textContent='No matching tour packages. Adjust the master criteria first.';return}
+     if(!cfg.has_key){el('#bulkError').textContent='OpenAI credentials are missing. Configure them in Site Settings.';return}
+     bulk.running=true;bulk.done=false;bulk.batch=null;
+     el('#bulkError').textContent='';
+     renderBulkStats({requested:n,created:0,published:0,failed:0,remaining:n,percentage:0,complete:false},[]);
+     try{
+        const data=new FormData();
+        data.set('command','start');data.set('quantity',String(n));data.set('version',bulk.version);
+        data.set('publish','1');data.set('idempotency',bulk.idempotency);
+        points.forEach(p=>data.append('points[]',p));
+        const result=await bulkPost(data);
+        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;
+        renderBulkStats(result.stats,result.jobs);
+        remember();
+        if(result.stats.complete){finishBulk(result.stats);return}
+        bulk.running=false;updateBulk();pollBulk();
+     }catch(e){
+        bulk.running=false;updateBulk();
+        el('#bulkError').textContent=e.message;
+     }
+  }
+  async function pollBulk(resuming=false){
+     if(bulk.running && !resuming)return;
+     bulk.running=true;updateBulk();
+     try{
+        const data=new FormData();
+        data.set('command',resuming?'status':'tick');
+        data.set('version',bulk.version);
+        if(bulk.batch)data.set('batch',bulk.batch);
+        const result=await bulkPost(data);
+        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;
+        renderBulkStats(result.stats,result.jobs);
+        if(result.stats.complete){finishBulk(result.stats);return}
+        bulk.running=false;updateBulk();remember();
+        bulk.timer=setTimeout(()=>pollBulk(),1200);
+     }catch(e){
+        bulk.running=false;updateBulk();
+        el('#bulkError').textContent=e.message+' Retrying...';
+        bulk.timer=setTimeout(()=>pollBulk(),3000);
+     }
+  }
+  async function retryBulk(){
+     bulk.running=true;bulk.done=false;
+     el('#bulkProgress').hidden=false;updateBulk();
+     try{
+        const data=new FormData();
+        data.set('command','retry');data.set('version',bulk.version);data.set('publish','1');
+        if(bulk.batch)data.set('batch',bulk.batch);
+        const result=await bulkPost(data);
+        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;
+        renderBulkStats(result.stats,result.jobs);
+        if(result.stats.complete){finishBulk(result.stats);return}
+        bulk.running=false;updateBulk();pollBulk();
+     }catch(e){
+        bulk.running=false;updateBulk();
+        el('#bulkError').textContent=e.message;
+     }
+  }
+  function masterCriteriaData(){
+     const data=new FormData();
+     for(const [name,value] of payload('review')){
+        if(/^(category_ids|group_category|destination_ids|duration_days|physical_rating|tour_level|available_months|activity_ids)(\[|$)/.test(name))data.append(name,value);
+     }
+     return data;
+  }
+  function renderBulkConfig(cfg,saved={}){
+     bulk.config=cfg;bulk.version=cfg.version;
+     const matches=el('#bulkMatches');
+     matches.className='small my-2 '+(cfg.matches?'text-success':'text-danger');
+     matches.textContent=cfg.matches
+        ? cfg.matches+' matching tour packages'+(cfg.examples?.length?' · '+cfg.examples.join(' / '):'')
+        : 'No existing tour packages match the master criteria. Bulk creation is paused.';
+     const suggestions=el('#bulkSuggestions');
+     suggestions.replaceChildren();
+     if(!cfg.matches && cfg.suggestions?.length){
+        const label=document.createElement('div');label.className='small fw-semibold mb-1';label.textContent='Try adjusting the criteria:';
+        suggestions.append(label);
+        for(const s of cfg.suggestions){
+           const btn=document.createElement('button');
+           btn.type='button';btn.className='btn btn-outline-secondary btn-sm me-2 mb-1';
+           btn.textContent=s.label+' ('+s.count+' tours)';
+           btn.onclick=async()=>{
+              const data=masterCriteriaData();
+              for(const [key,value] of Object.entries(s.changes||{})){
+                 data.delete(key);data.delete(key+'[]');
+                 if(value!==null && value!==undefined)data.set(key,value);
+              }
+              try{
+                 const res=await fetch(urls.matches,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':urls.csrf},body:data});
+                 const json=await res.json();
+                 suggestions.querySelectorAll('button').forEach(b=>b.classList.remove('btn-primary','active'));
+                 btn.classList.add('btn-primary','active');
+                 btn.textContent=s.label+' ('+json.count+' tours)';
+              }catch{}
+           };
+           suggestions.append(btn);
+        }
+     }
+     if(!cfg.matches){
+        const edit=document.createElement('a');
+        edit.href=masterUrl(urls.editMaster,bulk.master.id);
+        edit.target='_top';edit.className='d-inline-block small mt-1';edit.textContent='Edit master criteria';
+        suggestions.append(edit);
+     }
+     if(!cfg.has_key){
+        const warn=document.createElement('div');warn.className='small text-danger mt-2';
+        warn.textContent='OpenAI credentials are missing. Configure them in Site Settings before bulk creation.';
+        suggestions.append(warn);
+     }
+     const qty=el('#bulkQuantity');
+     qty.max=String(cfg.max_quantity||50);
+     qty.value=saved.quantity && Number(saved.quantity)<=qty.max ? saved.quantity : '1';
+     const container=el('#bulkPoints');
+     container.replaceChildren();
+     for(const point of cfg.points||[]){
+        const label=document.createElement('label');
+        const input=document.createElement('input');
+        input.type='checkbox';input.value=point;
+        input.checked=saved.points ? saved.points.includes(point) : true;
+        label.append(input,document.createTextNode(' '+point));
+        container.append(label);
+     }
+     el('#bulkPointSearch').value='';
+     bulkVisibleBoxes();
+     el('#bulkProgress').hidden=!saved.batch;
+     updateBulk();remember();
+  }
+  async function bulkSetup(result,saved={}){
+     clearTimeout(bulk.timer);
+     bulk={master:{id:result.id,title:result.title,status:result.status},version:result.version||'',
+        config:null,batch:saved.batch||null,
+        idempotency:saved.idempotency||(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),
+        running:false,timer:null,done:!!saved.done};
+     step='done';
+     showBulkPanel('Number of Listings to Create');
+     el('#bulkMaster').textContent='Master: '+result.title;
+     el('#bulkLaunch').disabled=true;
+     try{
+        const res=await fetch(masterUrl(urls.bulkConfig,result.id),{headers:{Accept:'application/json'}});
+        const cfg=await res.json();
+        if(!res.ok)throw Error(cfg.message||'Unable to load Starting Points.');
+        renderBulkConfig(cfg,saved);
+        if(saved.batch && !bulk.done)pollBulk(true);
+     }catch(e){
+        el('#bulkError').textContent=e.message+' Refresh the editor to retry.';
+     }
+  }
+  el('#bulkQuantity').oninput=()=>{el('#bulkError').textContent='';updateBulk();remember()};
+  el('#bulkPoints').onchange=()=>{el('#bulkError').textContent='';updateBulk();remember()};
+  el('#bulkSelectAll').onclick=()=>{
+     const all=bulkVisibleBoxes(), select=all.some(b=>!b.checked);
+     all.forEach(b=>b.checked=select);updateBulk();remember();
+  };
+  el('#bulkDeselectAll').onclick=()=>{bulkBoxes().forEach(b=>b.checked=false);updateBulk();remember()};
+  el('#bulkPointSearch').oninput=e=>{
+     const term=e.target.value.toLowerCase().trim();
+     bulkBoxes().forEach(b=>b.parentElement.hidden=!b.value.toLowerCase().includes(term));
+  };
+  el('#bulkLaunch').onclick=()=>startBulk();
+  function start(){
     total=1;
     position=1;
     studio.classList.remove('welcome');
     next();
- }
- restore(null);
+  }
+  restore(null);
  studio.dataset.ready='yes';
  window.frameElement?.dispatchEvent(new Event('studio-ready'));
  if(!records.length)beep();

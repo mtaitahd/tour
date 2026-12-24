@@ -33,17 +33,16 @@ body:has(#bulkStudio[open]){overflow:hidden}
  </section>
  <form id="bulkForm" class="card p-4">
   <fieldset id="bulkFields">
-   <label for="quantity" class="h5">1. How many new listings do you want?</label>
-   <input type="number" min="1" max="{{ count($points) }}" required inputmode="numeric" id="quantity" name="quantity" class="form-control my-2" style="max-width:320px" placeholder="Enter a number">
-   <p class="small text-muted">{{ count($points) }} available Starting Points. Locations already used for this master are excluded.</p>
-   <h2 class="h5 mt-4">2. Choose one Starting Point per new listing</h2>
-   <p>The number of locations can exceed the number of packages. Locations identify readers, not tour departures.</p>
-   <div id="selection" class="fw-bold mb-2" role="status"></div>
-   <div class="d-flex flex-wrap gap-2 mb-3">
-    <input id="searchPoints" class="form-control flex-grow-1" style="max-width:350px" placeholder="Search locations" aria-label="Search locations">
-    <button id="pick" type="button" class="btn btn-outline-primary">Select remaining</button>
-    <button id="clearPoints" type="button" class="btn btn-outline-secondary">Clear</button>
-   </div>
+    <label for="quantity" class="h5">1. Number of Listings to Create</label>
+    <input type="number" min="1" max="{{ $config['max_quantity'] }}" required inputmode="numeric" id="quantity" name="quantity" class="form-control my-2" style="max-width:320px" placeholder="Enter a number">
+    <p class="small text-muted">{{ count($points) }} available Starting Points. Locations identify readers, not tour departures.</p>
+    <h2 class="h5 mt-4">2. Choose Starting Points</h2>
+    <div id="selection" class="fw-bold mb-2" role="status"></div>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+     <input id="searchPoints" class="form-control flex-grow-1" style="max-width:350px" placeholder="Search locations" aria-label="Search locations">
+     <button id="pick" type="button" class="btn btn-outline-primary">Select All</button>
+     <button id="clearPoints" type="button" class="btn btn-outline-secondary">Deselect All</button>
+    </div>
    <div class="points">
     @forelse($points as $point)
      <label class="point"><input class="form-check-input me-1" type="checkbox" name="points[]" value="{{ $point }}"> {{ $point }}</label>
@@ -51,10 +50,11 @@ body:has(#bulkStudio[open]){overflow:hidden}
      <span>No unused locations. Check Starting Points in Settings or review existing jobs below.</span>
     @endforelse
    </div>
-   <p id="chosen" class="small my-3"></p>
-   <p>Selected pages will go live automatically after validation. OpenAI charges apply for each generation. Keep this page open for continuous processing unless the Laravel scheduler runs on your server.</p>
+    <p id="chosen" class="small my-3"></p>
+    <p id="confirm" class="small fw-semibold my-2" role="status"></p>
+    <p>Selected pages will go live automatically after validation. OpenAI charges apply for each generation. Keep this page open for continuous processing unless the Laravel scheduler runs on your server.</p>
 
-   <button id="launch" type="submit" class="btn btn-success" disabled>Generate and publish</button>
+    <button id="launch" type="submit" class="btn btn-success" disabled>Create &amp; Publish 1 Listing</button>
   </fieldset>
  </form>
  <p id="bulkError" role="alert" class="text-danger"></p>
@@ -76,38 +76,38 @@ body:has(#bulkStudio[open]){overflow:hidden}
  root.addEventListener('cancel',event=>{event.preventDefault();location.assign(el('.btn-close').href)});
  root.showModal();
  const qty=el('#quantity'), launch=el('#launch'), boxes=[...root.querySelectorAll('.point input')];
- const matches=@json($matches), version=@json($version);
- let timer, running=false, revision=0;
+ const matches=@json($matches), version=@json($version), toursUrl=@json(route('admin.manager-lists.tours'));
+ let timer, running=false, revision=0, batch=null, finished=false, idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  function update(){
     const n=qty.valueAsNumber, valid=qty.checkValidity(), selected=boxes.filter(b=>b.checked).length;
-    boxes.forEach(b=>b.disabled=valid && !b.checked && selected>=n);
-    el('#pick').disabled=!valid || selected>=n;
-    el('#pick').textContent=n===boxes.length?'Select all':'Select remaining';
-    el('#selection').textContent=!boxes.length?'No unused Starting Points available.'
-      :!valid?selected+' selected. Enter a page count from 1 to '+boxes.length+'.'
-      :selected<n?selected+' of '+n+' selected. Choose '+(n-selected)+' more.'
-      :selected>n?'Uncheck '+(selected-n)+' locations or increase the page count.'
-      :n+' of '+n+' selected. '+(matches?'All pages share the master packages.':'Fix the master criteria before publishing.');
+    boxes.forEach(b=>b.disabled=running);
+    el('#pick').disabled=running || !boxes.length;
+    el('#pick').textContent=selected===boxes.length?'Deselect All':'Select All';
+    el('#selection').textContent=!boxes.length?'No Starting Points available.'
+      :!valid?selected+' selected. Enter a whole number from 1 to '+qty.max+'.'
+      :!selected?'Select at least one Starting Point.'
+      :selected+' Starting Point'+(selected===1?'':'s')+' selected. '+(matches?'All pages share the master packages.':'Fix the master criteria before publishing.');
     el('#chosen').textContent=boxes.filter(b=>b.checked).map(b=>b.value).join(' / ');
-    launch.disabled=!matches || !valid || selected!==n || running;
-    launch.textContent=valid?'Generate and publish '+n+' new listings':'Generate and publish';
+    el('#confirm').textContent=valid && selected ? 'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.' : '';
+    launch.disabled=!matches || !valid || !selected || running;
+    launch.textContent=valid?'Create & Publish '+n+' '+(n===1?'Listing':'Listings'):'Create & Publish';
  }
  el('#searchPoints').oninput=e=>boxes.forEach(b=>b.parentElement.hidden=!b.value.toLowerCase().includes(e.target.value.toLowerCase().trim()));
  el('#pick').onclick=()=>{
-    let remaining=qty.valueAsNumber-boxes.filter(b=>b.checked).length;
-    for(const b of boxes) if(!b.checked && !b.parentElement.hidden && remaining>0){b.checked=true;remaining--}
+    const all=boxes.filter(b=>!b.parentElement.hidden);
+    const select=all.some(b=>!b.checked);
+    all.forEach(b=>b.checked=select);
     update();
  };
  el('#clearPoints').onclick=()=>{boxes.forEach(b=>b.checked=false);update()};
  el('#bulkForm').oninput=update;
  el('#bulkForm').onchange=update;
- function render(jobs){
+ function render(result){
+    const jobs=result.jobs||[], stats=result.stats||{};
     if(!jobs.length)return;
     el('#jobs').hidden=false;
-    const counts={published:0,pending:0,processing:0,paused:0,failed:0};
     const rows=document.createDocumentFragment();
     for(const job of jobs){
-       counts[job.state]++;
        const tr=document.createElement('tr');
        for(const value of [job.point,job.state,job.error||'']){
           const td=document.createElement('td');td.textContent=value;tr.append(td);
@@ -115,25 +115,52 @@ body:has(#bulkStudio[open]){overflow:hidden}
        rows.append(tr);
     }
     el('tbody').replaceChildren(rows);
-    el('progress').max=jobs.length;el('progress').value=counts.published+counts.failed;
-    el('progress').style.accentColor=counts.failed?'#b42318':'#158554';
-    el('#summary').textContent=Object.entries(counts).map(([key,n])=>n+' '+key).join(' / ');
-    el('[data-command="pause"]').hidden=!counts.pending;
-    el('[data-command="resume"]').hidden=!counts.paused;
-    el('[data-command="retry"]').hidden=!counts.failed;
-    running=!!(counts.pending || counts.processing || counts.paused);
-    el('#bulkForm').hidden=running;
+    el('progress').max=stats.requested||jobs.length;
+    el('progress').value=stats.created+stats.failed;
+    el('progress').style.accentColor=stats.failed?'#b42318':'#158554';
+    el('#summary').textContent=(stats.created+' of '+stats.requested+' listings completed. ')+(stats.percentage||0)+'% · '
+      +'Created: '+stats.created+' · Remaining: '+stats.remaining+' · Failed: '+stats.failed;
+    el('[data-command="pause"]').hidden=!stats.pending;
+    el('[data-command="resume"]').hidden=!stats.paused;
+    el('[data-command="retry"]').hidden=!stats.failed;
+    running=!!stats.remaining;
+    el('#bulkForm').hidden=running && !stats.paused;
     update();
-    if(counts.pending || counts.processing) timer=setTimeout(()=>send('tick'),5500);
+    if(stats.complete && !finished){
+       finished=true;
+       const ok=!stats.failed && stats.created===stats.requested;
+       const html='<ul class="list-group list-group-flush text-start mt-3">'
+         +'<li class="list-group-item">Requested: '+stats.requested+'</li>'
+         +'<li class="list-group-item">Created: '+stats.created+'</li>'
+         +'<li class="list-group-item">Published: '+stats.published+'</li>'
+         +'<li class="list-group-item">Failed: '+stats.failed+'</li></ul>';
+       const options=ok?{
+          title:'Successfully Created!',
+          html:'<p>'+stats.requested+' tour listings have been successfully created and published.</p>'+html,
+          icon:'success',confirmButtonText:'OK – View Tour Listings'
+       }:{
+          title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
+          html:'<p>Created '+stats.created+' of '+stats.requested+' listings. '+stats.failed+' failed.</p>'+html,
+          icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
+       };
+       (window.Swal?.fire||window.alert.bind(window))(options).then?.(result=>{
+          if(ok || !result.isConfirmed){location.assign(toursUrl);return}
+          send('retry');
+       });
+       return;
+    }
+    if(stats.pending || stats.processing) timer=setTimeout(()=>send('tick'),2500);
  }
  async function send(command){
+    if(running && command==='start')return;
     const current=++revision;
     clearTimeout(timer);
     const data=command==='start'?new FormData(el('#bulkForm')):new FormData();
     data.set('command',command);data.set('version',version);
+    if(batch)data.set('batch',batch);
+    if(command==='start')data.set('idempotency',idempotency);
     if(['start','retry'].includes(command))data.set('publish','1');
     el('#bulkError').textContent='';
-    if(command==='start')el('#bulkFields').disabled=true;
     try{
        const res=await fetch(@json(route('admin.tour-bulk.process',$master)),{
           method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data
@@ -141,14 +168,13 @@ body:has(#bulkStudio[open]){overflow:hidden}
        const result=await res.json();
        if(!res.ok)throw Error(res.status>=500?'Server error. Check the log.':Object.values(result.errors||{}).flat().join(' ')||result.message);
        if(current!==revision)return;
-       if(command==='start'){
-          location.reload();return;
-       }
-       render(result.jobs);
+       batch=result.batch||batch;
+       render(result);
     }catch(error){
-       if(current===revision)el('#bulkError').textContent=error.message+' Reload to check progress.';
-    }finally{
-       el('#bulkFields').disabled=false;
+       if(current===revision){
+          el('#bulkError').textContent=error.message+' Check progress or retry.';
+          running=false;update();
+       }
     }
  }
  el('#bulkForm').onsubmit=e=>{e.preventDefault();if(!launch.disabled)send('start')};
