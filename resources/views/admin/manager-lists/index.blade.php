@@ -90,15 +90,15 @@
                 <td>@if($list->status === 'published')<a href="{{ route('manager-lists.show', $list->slug) }}" target="_blank">/collections/{{ $list->slug }} <i class="bi bi-box-arrow-up-right"></i></a>@else<span class="text-muted">Not public</span>@endif</td>
                 <td class="text-end{{ $listType === 'tours' ? ' text-nowrap' : '' }}">
                     @if($listType === 'tours')
-                        <a class="btn btn-sm btn-outline-info" href="{{ $list->status === 'published' ? route('manager-lists.show', $list->slug) : route('admin.manager-lists.preview', $list) }}" target="_blank" rel="noopener"><i class="bi bi-eye"></i> View</a>
+                        <a class="btn btn-sm btn-info" title="View" aria-label="View" href="{{ $list->status === 'published' ? route('manager-lists.show', $list->slug) : route('admin.manager-lists.preview', $list) }}" target="_blank" rel="noopener"><i class="bi bi-eye" aria-hidden="true"></i></a>
                     @else
                         <a class="btn btn-sm btn-outline-info" href="{{ route('admin.manager-lists.preview', $list) }}" target="_blank" rel="noopener" title="Preview listing"><i class="bi bi-eye"></i> Preview</a>
                         @if($list->status === 'published')
                             <a class="btn btn-sm btn-info" href="{{ route('manager-lists.show', $list->slug) }}" target="_blank" rel="noopener" title="View live listing"><i class="bi bi-box-arrow-up-right"></i> View Live</a>
                         @endif
                     @endif
-                    <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.manager-lists.edit', $list) }}" data-manager-list-modal-url="{{ route('admin.manager-lists.edit', $list) }}" data-modal-title="Edit {{ $listType === 'tours' ? 'Tour' : 'Page' }} List">Edit</a>
-                    <form class="d-inline" method="POST" action="{{ route('admin.manager-lists.destroy', $list) }}" onsubmit="return confirm('Delete this listing?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger">Delete</button></form>
+                    <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.manager-lists.edit', $list) }}" data-manager-list-modal-url="{{ route('admin.manager-lists.edit', $list) }}" data-modal-title="Edit {{ $listType === 'tours' ? 'Tour' : 'Page' }} List" title="Edit" aria-label="Edit">@if($listType === 'tours')<i class="fas fa-edit" aria-hidden="true"></i>@else Edit @endif</a>
+                    <form class="d-inline" method="POST" action="{{ route('admin.manager-lists.destroy', $list) }}" onsubmit="return confirm('Delete this listing?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger" type="submit" title="Delete" aria-label="Delete">@if($listType === 'tours')<i class="fas fa-trash" aria-hidden="true"></i>@else Delete @endif</button></form>
                 </td>
             </tr>
         @empty
