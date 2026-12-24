@@ -16,7 +16,10 @@ class TourAiTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create());
         $this->get(route('admin.manager-lists.create', ['type'=>'tours']))->assertOk()->assertSee('Tour Package Criteria');
         $this->get(route('admin.manager-lists.pages'))->assertDontSee('Create with AI');
-        $this->get(route('admin.tour-ai.index'))->assertOk()->assertSee('How many tour lists');
+        $this->get(route('admin.manager-lists.tours'))->assertOk()
+            ->assertSee('Bulk Create with AI')->assertSee('Prepare a new master')
+            ->assertDontSee('> Create with AI</a>', false);
+        $this->get(route('admin.tour-ai.index'))->assertOk()->assertSee('What should your master listing cover?');
         $input = ['stage'=>'start','position'=>1,'total'=>1,'brief'=>'Three day safaris','faq_count'=>0];
         $generate = route('admin.tour-ai.generate');
         Http::preventStrayRequests();

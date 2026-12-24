@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tour List Assistant</title>
+<title>Bulk AI - Master Listing</title>
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap/css/bootstrap.min.css') }}">
 <link rel="stylesheet" href="{{ asset('asset/vendor/bootstrap-icons/bootstrap-icons.css') }}">
 <style>
@@ -123,7 +123,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     <button class="tool" id="theme" aria-label="Switch theme"><i></i> Switch theme</button>
   </aside>
   <main>
-    <header>Tour List Assistant <span id="position"></span></header>
+    <header>Bulk AI - Master Listing <span id="position"></span></header>
     <div id="history">
       <div id="saved"></div>
       <div class="thread" role="log" aria-live="polite"></div>
@@ -157,7 +157,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
   </main>
   <dialog aria-labelledby="criteria-title">
     <form id="filters">
-      <h2 class="h5" id="criteria-title"><small>Question 3 of 8</small>Choose matching packages</h2>
+      <h2 class="h5" id="criteria-title"><small>Question 2 of 7</small>Choose matching packages</h2>
       @include('admin.manager-lists.criteria', [
           'selectedDestinations'=>[], 'selectedCategoryByType'=>collect(), 'selectedLegacyCategories'=>collect(),
           'selectedMonths'=>[], 'selectedActivities'=>[]
@@ -197,7 +197,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  if(popup) el('#back').onclick=e=>{e.preventDefault();popup.close()};
  const key='tour-ai:v1:'+location.pathname+':'+studio.dataset.user;
  const list=el('#chats');
- let records=[],active=null,step='start',restoring=false,links=[];
+ let records=[],active=null,step='description',restoring=false,links=[];
  function warning(){
     el('#storageWarning').textContent='Chat storage unavailable. Keep this tab open to retain your work.';
  }
@@ -293,7 +293,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     // Approval belongs to the last server preview. Never replay a save or generation.
     const resume=['preview','approval'].includes(item?.step)?'ready':item?.step;
     (steps[resume]||start)();
-    if(item?.messages?.length){
+    if(item?.messages?.length && item.step!=='start'){
        chat.replaceChildren();
        for(const [text,reply] of item.messages)say(text,reply);
        if(resume!==item.step)say('Preview this list again to approve it.');
@@ -330,8 +330,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(sound)beep();else cue.pause();
  };
  function questionNumber(){
-    const index={start:1,description:2,criteria:3,faq:4,details:5,ready:6,preview:7,approval:8}[step];
-    return index ? 'Question '+index+' of 8' : 'Complete';
+    const index={description:1,criteria:2,faq:3,details:4,ready:5,preview:6,approval:7}[step];
+    return index ? 'Question '+index+' of 7' : 'Complete';
  }
  function showQuestion(text){
     questionTitle.textContent=text;
@@ -421,7 +421,6 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     const help=/^(help|msaada|what can you do|how does this work|unafanyaje kazi)$/.test(words);
     if(!sw && !hello && !thanks && !help && words) return false;
     const prompts={
-       start:['How many lists do you need? Type your own number.','Unahitaji list ngapi? Andika idadi.'],
        description:['Which destination or tour style should we cover? For example, family safaris in Tarangire.','Unahitaji list ya eneo au aina gani ya safari? Mfano, safari za familia Tarangire.'],
        faq:['How many FAQs would you like, from 0 to 20?','Unahitaji maswali mangapi ya FAQ, kuanzia 0 hadi 20?'],
        details:['Which topics should I cover? You can also skip this step.','Nizungumzie mada gani? Unaweza pia kuruka hatua hii.'],
@@ -437,7 +436,6 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  async function submit() {
     const value=box.value.trim();
     if(smallTalk(value))return;
-    if(step==='start' && (!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))) throw Error('Enter a positive whole number.');
     if(step==='faq' && (!/^\d+$/.test(value)||Number(value)>20)) throw Error('Enter a whole number from 0 to 20.');
     studio.classList.remove('welcome');
     if(value) say(value,true);
@@ -477,12 +475,12 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  function next() {
     if(popup) popup.dataset.pending='1';
     filters.reset(); filters.dispatchEvent(new Event("change")); filters.querySelector(".destination-checkbox-dropdown").classList.remove("open"); draft={}; count=0; topics=''; token=null;
-    el('#position').textContent='List '+position+' of '+total;
+    el('#position').textContent='Master listing';
     brief=''; description();
  }
  function description(){
     step='description';
-    ask('What should list '+position+' of '+total+' cover? Include a destination, travel style or audience.',async value=>{
+    ask('What should your master listing cover? Include a destination, travel style or audience.',async value=>{
       if(!value) throw Error('Describe your tour list first.');
       const data=payload('start');
       data.set('brief',value);
@@ -584,23 +582,22 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     links.push(result);addLink(result);say(result.title+' saved as '+result.status+'.');
     if(popup) popup.dataset.saved='1';
     el('#review').hidden=true;
-    if(++position<=total){say('List '+position+' of '+total);next()}
-    else {
-      if(popup) delete popup.dataset.pending;
-      done();
-    }
+    if(popup) delete popup.dataset.pending;
+    done();
  }
  function done(){
     step='done';el('#position').textContent='';
-    ask('All '+total+' lists saved. Use the links above to review them.');
+    ask(links.at(-1)?.status==='published'
+       ? 'Master published. Choose Bulk Create with AI above to enter the quantity and select Starting Points.'
+       : 'Draft saved. Publish it in Manager Tour Lists before starting bulk creation.');
  }
  function start(){
-    step='start';
-    ask('How many tour lists would you like to create? For bulk publishing, create one master first.',value=>{
-    total=Number(value);next();
- },'Start','Type the number of lists');
+    total=1;
+    position=1;
+    studio.classList.remove('welcome');
+    next();
  }
- restore(records[0]||null);
+ restore(null);
  if(!records.length)beep();
 })();
 </script>

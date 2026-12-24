@@ -34,7 +34,12 @@ class ManagerListController extends Controller
     {
         $lists = ManagerList::where('content_type', $type)->orderBy('order')->orderBy('title')->paginate(25);
 
-        return view('admin.manager-lists.index', ['lists' => $lists, 'listType' => $type]);
+        $masters = $type === 'tours'
+            ? ManagerList::where('content_type', 'tours')->where('status', 'published')
+                ->latest('id')->get(['id', 'title'])
+            : collect();
+
+        return view('admin.manager-lists.index', ['lists' => $lists, 'listType' => $type, 'masters' => $masters]);
     }
 
     public function create(Request $request)
