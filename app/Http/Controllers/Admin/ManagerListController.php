@@ -20,8 +20,21 @@ class ManagerListController extends Controller
         return redirect()->route('admin.manager-lists.tours');
     }
 
-    public function tours()
+    public function tours(Request $request)
     {
+        if ($request->boolean('masters')) {
+            $input = $request->validate(['q'=>'nullable|string|max:255','page'=>'nullable|integer|min:1']);
+            $term = trim($input['q'] ?? '');
+            $masters = ManagerList::where('content_type', 'tours')->where('status', 'published')
+                ->when($term !== '', fn ($query)=>$query->where('title', 'like', '%'.$term.'%'))
+                ->latest('id')->simplePaginate(25, ['id','title'], 'page', (int) ($input['page'] ?? 1));
+            return response()->json([
+                'items'=>$masters->map(fn ($master)=>[
+                    'title'=>$master->title,'url'=>route('admin.tour-bulk.show',$master,false),
+                ])->values(),
+                'more'=>$masters->hasMorePages(),
+            ]);
+        }
         return $this->listing('tours');
     }
 
@@ -32,14 +45,9 @@ class ManagerListController extends Controller
 
     private function listing(string $type)
     {
-        $lists = ManagerList::where('content_type', $type)->orderBy('order')->orderBy('title')->paginate(25);
-
-        $masters = $type === 'tours'
-            ? ManagerList::where('content_type', 'tours')->where('status', 'published')
-                ->latest('id')->get(['id', 'title'])
-            : collect();
-
-        return view('admin.manager-lists.index', ['lists' => $lists, 'listType' => $type, 'masters' => $masters]);
+        $lists = ManagerList::where('content_type', $type)->orderBy('order')->orderBy('title')
+            ->paginate(25, ['id','title','slug','status']);
+        return view('admin.manager-lists.index', ['lists' => $lists, 'listType' => $type]);
     }
 
     public function create(Request $request)
@@ -204,11 +212,8 @@ class ManagerListController extends Controller
         // tour_categories and can be used to narrow a collection. Rows are offered
         // regardless of status so an option deactivated after being ticked
         // still shows on edit instead of vanishing.
-        $categoryGroups = collect(TourCategory::FORM_GROUPS + [TourCategory::TYPE_CATEGORY => 'Listing Categories'])
-            ->mapWithKeys(fn (string $label, string $type) => [
-                $type => TourCategory::where('type', $type)
-                    ->orderBy('order')->orderBy('name')->get(['id', 'name', 'status']),
-            ]);
+        $categoryGroups = TourCategory::whereIn('type', array_keys(TourCategory::FORM_GROUPS + [TourCategory::TYPE_CATEGORY => 'Listing Categories']))
+            ->orderBy('order')->orderBy('name')->get(['id','type','name','status'])->groupBy('type');
 
         return [
             'managerList' => $managerList,
@@ -216,7 +221,9 @@ class ManagerListController extends Controller
             'categoryGroups' => $categoryGroups,
             'destinations' => Destination::orderBy('name')->get(['id', 'name', 'country_code', 'type']),
             'activities' => Activity::where('is_active', true)->orderBy('order')->orderBy('name')->get(['id', 'name']),
-            'pages' => Page::where('status', 'published')->whereNotIn('slug', Page::siteInfoSlugs())->orderBy('title')->get(['id', 'title', 'slug']),
+            'pages' => $managerList->content_type === 'pages'
+                ? Page::where('status', 'published')->whereNotIn('slug', Page::siteInfoSlugs())->orderBy('title')->get(['id', 'title', 'slug'])
+                : collect(),
         ];
     }
 }

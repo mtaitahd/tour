@@ -34,7 +34,10 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 #studio .bar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);padding:9px 10px 9px 20px;border-radius:36px}
 #studio .bar:focus-within{border-color:#8888}
 #studio .bar:has(textarea[hidden]),#studio #actions:empty{display:none}
-#studio textarea{flex:1;min-width:0;resize:none;outline:0;border:0;background:none;color:inherit;font:inherit;line-height:26px;max-height:120px;padding:0}
+#studio #answer{display:block;flex:1 1 auto;width:100%;min-width:0;min-height:48px;max-height:144px;resize:none;outline:0;border:0;background:transparent;color:var(--ink);caret-color:var(--ink);font:inherit;line-height:24px;padding:12px 0;cursor:text}
+#studio #composer .bar{cursor:text;padding-block:4px}
+#studio #composer .bar:focus-within{border-color:#558cf2}
+#studio .model{max-width:28%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #studio textarea::placeholder{color:var(--muted)}
 #studio .model{font-size:14px;color:var(--muted)}
 #studio #send[hidden]{display:none}
@@ -106,6 +109,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 #studio #criteria-title small{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}
 @media(max-width:700px){#studio #questionCard{padding:14px}#studio footer{font-size:10px}}
 @media(max-height:500px){#studio #questionCard{max-height:63dvh}#studio footer{display:none}}
+#studio :is(dialog,#questionCard),#studio #questionCard .bar{border-radius:0}
 </style>
 </head>
 <body>
@@ -119,7 +123,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     <div class="history-label">Chats on this browser</div>
     <div id="chats"></div>
     <button class="tool" id="audioToggle" type="button"><i></i><span>Sound on</span></button>
-    <audio id="cue" preload="auto" src="{{ asset('asset/tour-question.wav') }}"></audio>
+    <audio id="cue" preload="none" src="{{ asset('asset/tour-question.wav') }}"></audio>
     <button class="tool" id="theme" aria-label="Switch theme"><i></i> Switch theme</button>
   </aside>
   <main>
@@ -146,7 +150,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     <div id="problem" role="alert"></div>
     <form id="composer">
       <div class="bar">
-        <textarea aria-label="Your answer" maxlength="2000" rows="1" autofocus></textarea>
+        <textarea id="answer" aria-label="Your answer" maxlength="2000" rows="1" autocomplete="off"></textarea>
         <span class="model">{{ \App\Models\Setting::get('tour_ai_model') ?: 'gpt-4.1-mini' }}</span>
         <button type="submit" id="send" class="tool" hidden disabled><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
       </div>
@@ -158,10 +162,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
   <dialog aria-labelledby="criteria-title">
     <form id="filters">
       <h2 class="h5" id="criteria-title"><small>Question 2 of 7</small>Choose matching packages</h2>
-      @include('admin.manager-lists.criteria', [
-          'selectedDestinations'=>[], 'selectedCategoryByType'=>collect(), 'selectedLegacyCategories'=>collect(),
-          'selectedMonths'=>[], 'selectedActivities'=>[]
-      ])
+      <div id="criteriaFields" role="status"></div>
       <div class="text-danger mb-2" role="alert" id="filterError"></div>
       <button class="btn btn-primary">Use these criteria</button>
       <button class="btn btn-outline-secondary" type="button" id="closeFilters">Cancel</button>
@@ -171,10 +172,48 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 <script>
 (() => {
  const el = s => document.querySelector('#studio '+s);
- const chat=el('.thread'), box=el('textarea'), actions=el('#actions'), modal=el('dialog'), filters=el('#filters');
+ const chat=el('.thread'), box=el('#answer'), actions=el('#actions'), modal=el('dialog'), filters=el('#filters');
  @include('admin.manager-lists.match-check')
- const refreshMatches=watchTourMatches(filters);
- function openCriteria(){modal.showModal();refreshMatches()}
+ let refreshMatches, loadingCriteria, savedCriteria=[];
+ function applyCriteria(){
+    if(!refreshMatches)return;
+    filters.reset();
+    const values=new URLSearchParams(savedCriteria);
+    for(const field of filters.elements){
+       if(!field.name)continue;
+       if(field.type==='checkbox')field.checked=values.getAll(field.name).includes(field.value);
+       else field.value=values.get(field.name)||'';
+    }
+    filters.querySelector('.destination-checkbox-dropdown')?.classList.remove('open');
+    filters.dispatchEvent(new Event('change'));
+ }
+ async function ensureCriteria(){
+    if(refreshMatches)return;
+    if(!loadingCriteria){
+       loadingCriteria=(async()=>{
+          const res=await fetch(@json(route('admin.tour-ai.index',['criteria'=>1],false)),{headers:{'X-Requested-With':'XMLHttpRequest'}});
+          const html=await res.text();
+          if(!res.ok || !html.includes('data-tour-matches'))throw Error('Unable to load criteria. Check your session and try again.');
+          el('#criteriaFields').innerHTML=html;
+          refreshMatches=watchTourMatches(filters);
+          applyCriteria();
+       })().finally(()=>{loadingCriteria=null});
+    }
+    await loadingCriteria;
+ }
+ async function openCriteria(){
+    modal.showModal();
+    if(refreshMatches){refreshMatches();return}
+    filters.querySelector('button.btn-primary').disabled=true;
+    el('#criteriaFields').textContent='Loading tour criteria...';
+    try{await ensureCriteria()}catch(error){
+       el('#criteriaFields').textContent=error.message;
+       const retry=document.createElement('button');
+       retry.type='button';retry.className='btn btn-outline-secondary ms-2';retry.textContent='Retry';
+       retry.onclick=()=>{modal.close();openCriteria()};
+       el('#criteriaFields').append(retry);
+    }
+ }
  const urls = {
     generate: @json(route('admin.tour-ai.generate')),
     review: @json(route('admin.tour-ai.review')),
@@ -245,7 +284,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     active ||= Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     const title=(draft.title || brief || (total? 'Tour lists · '+total:'New tour list')).slice(0,100);
     const state={id:active,title,time:Date.now(),step,total,position,brief,draft,count,topics,links:[...links],
-       input:box.value,criteria:[...new FormData(filters)],
+       input:box.value,criteria:refreshMatches?[...new FormData(filters)]:savedCriteria,
        messages:Array.from(chat.children,p=>[p.textContent,p.classList.contains('reply')])};
     const redraw=records[0]?.id!==active || records[0]?.title!==title || records[0]?.step!==step;
     records=[state,...records.filter(r=>r.id!==active)];
@@ -263,7 +302,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        const bulk=new URL(result.bulk_url,location.href);
        if(bulk.origin!==location.origin)return;
        const link=document.createElement('a');
-       link.href=bulk.href;link.target='_blank';link.rel='noopener';
+       link.href=bulk.href;link.target='_top';
        link.className='btn btn-outline-primary mb-3';
        link.textContent='Bulk Create with AI';
        el('#saved').append(link);
@@ -278,15 +317,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     chat.replaceChildren();el('#saved').replaceChildren();links.forEach(addLink);
     el('#review').hidden=true;el('iframe').removeAttribute('srcdoc');
     el('#problem').textContent='';el('#filterError').textContent='';
-    filters.reset();
-    for(const field of filters.elements){
-       if(!field.name)continue;
-       const values=(item?.criteria||[]).filter(([name])=>name===field.name).map(pair=>pair[1]);
-       if(field.type==='checkbox')field.checked=values.includes(field.value);
-       else field.value=values[0]||'';
-    }
-    filters.dispatchEvent(new Event('change'));
-    filters.querySelector('.destination-checkbox-dropdown').classList.remove('open');
+    savedCriteria=item?.criteria||[];
+    applyCriteria();
     studio.classList.toggle('welcome',!total && !(item?.messages?.length>1));
     el('#position').textContent=total && position<=total?'List '+position+' of '+total:'';
     const steps={start,description,criteria,faq,details,ready,done};
@@ -364,7 +396,21 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     button.hidden=!send || !box.value.trim();
     button.disabled=busy || button.hidden;
  }
- box.oninput=()=>{syncSend();remember();box.style.height='auto'; box.style.height=box.scrollHeight+'px'};
+ function focusAnswer(){
+    if(!send || busy || modal.open || questionCard.hidden)return;
+    box.disabled=false;
+    box.focus({preventScroll:true});
+ }
+ el('#composer .bar').onclick=e=>{
+    if(!e.target.closest('button'))focusAnswer();
+ };
+ window.addEventListener('studio-focus',focusAnswer);
+ box.oninput=()=>{
+    syncSend();
+    box.style.height='auto';
+    box.style.height=Math.max(48,box.scrollHeight)+'px';
+    remember();
+ };
  document.addEventListener('keydown',e=>{
    if(e.key==='Escape' && studio.classList.contains('showChats')){showChats(false);return}
    if(e.key==='Escape' && popup && !modal.open){e.preventDefault();popup.close()}
@@ -392,8 +438,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     actions.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {await fn()} catch(e) {el('#problem').textContent=e.message}
     finally {
-      busy=false; remember(); box.disabled=false; syncSend(); if(send && !modal.open) box.focus({preventScroll:true});
+      busy=false; box.disabled=false; syncSend(); focusAnswer();
       actions.querySelectorAll('button').forEach(b=>b.disabled=false);
+      remember();
     }
  }
  function ask(question, callback=null, label='Send', placeholder='Type your answer…') {
@@ -404,7 +451,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     box.inputMode=question.startsWith('How many')?'numeric':'text';
     el('#send').title=label;
     el('#send').setAttribute('aria-label',label);
-    if(send && !busy) box.focus();
+    focusAnswer();
  }
  function respond(text){
     studio.classList.remove('welcome');
@@ -463,6 +510,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  function payload(stage,changes='') {
     const data=new FormData(filters);
+    if(!refreshMatches)for(const [name,value] of savedCriteria)data.append(name,value);
     const recent=Array.from(chat.children).slice(0,-1).slice(-3)
        .map(p=>(p.classList.contains('reply')?'User: ':'Assistant: ')+p.textContent).join('\n');
     data.set('recent',Array.from(recent).slice(-1200).join(''));
@@ -474,7 +522,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  function next() {
     if(popup) popup.dataset.pending='1';
-    filters.reset(); filters.dispatchEvent(new Event("change")); filters.querySelector(".destination-checkbox-dropdown").classList.remove("open"); draft={}; count=0; topics=''; token=null;
+    savedCriteria=[];applyCriteria();draft={}; count=0; topics=''; token=null;
     el('#position').textContent='Master listing';
     brief=''; description();
  }
@@ -598,6 +646,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     next();
  }
  restore(null);
+ studio.dataset.ready='yes';
+ window.frameElement?.dispatchEvent(new Event('studio-ready'));
  if(!records.length)beep();
 })();
 </script>

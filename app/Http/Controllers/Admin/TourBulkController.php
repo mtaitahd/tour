@@ -20,6 +20,7 @@ class TourBulkController extends Controller
         return view('admin.manager-lists.bulk', [
             'master'=>$master,'points'=>$points,'version'=>$this->batch->version($master),
             'matches'=>$master->scopedTours()->count(),
+            'examples'=>$master->scopedTours()->limit(3)->pluck('title'),
         ]);
     }
 
@@ -34,7 +35,7 @@ class TourBulkController extends Controller
                 'points.*'=>'required|string|distinct:ignore_case|max:255',
                 'version'=>'required|string|size:64','publish'=>'accepted',
             ]);
-            abort_unless(count($request->points)===(int)$request->quantity,422,'Select exactly the number of locations requested.');
+            abort_unless(count($request->points)===(int)$request->quantity,422,'You requested '.$request->quantity.' pages and selected '.count($request->points).' locations. Choose one Starting Point per new page.');
             $this->batch->enqueue($master,$user,$request->points,$request->version);
         }
         if (!Schema::hasTable(TourAudienceBatch::TABLE)) return response()->json(['jobs'=>[]]);

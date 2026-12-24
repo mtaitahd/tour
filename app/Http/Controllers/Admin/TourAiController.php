@@ -28,9 +28,15 @@ class TourAiController extends ManagerListController
         return back()->with('ai_saved', true);
     }
 
-    public function assistant()
+    public function assistant(Request $request)
     {
-        return view('admin.manager-lists.ai', $this->formData(new ManagerList(['content_type'=>'tours'])));
+        if ($request->boolean('criteria')) {
+            return view('admin.manager-lists.criteria', $this->formData(new ManagerList(['content_type'=>'tours'])) + [
+                'selectedDestinations'=>[], 'selectedCategoryByType'=>collect(), 'selectedLegacyCategories'=>collect(),
+                'selectedMonths'=>[], 'selectedActivities'=>[],
+            ]);
+        }
+        return view('admin.manager-lists.ai');
     }
 
     public function generate(Request $request, TourListWriter $writer)

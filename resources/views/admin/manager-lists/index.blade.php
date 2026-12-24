@@ -12,23 +12,17 @@
         <button type="button" class="btn-close float-end" aria-label="Close" id="close-bulk-picker"></button>
         <h2 class="h4" id="bulk-picker-title">Bulk Create with AI</h2>
         <p>Choose a published master to reuse its tour filters and tailor each new listing to a Starting Point.</p>
-        @if($masters->isNotEmpty())
-            <label for="bulk-search" class="form-label fw-bold">Choose a master listing</label>
-            <input type="search" id="bulk-search" class="form-control mb-2" placeholder="Search published tour lists" autofocus>
-            <div id="bulk-options" class="list-group">
-                @foreach($masters as $master)
-                    <a class="list-group-item list-group-item-action" href="{{ route('admin.tour-bulk.show',$master) }}">{{ $master->title }}</a>
-                @endforeach
-            </div>
-            <p id="bulk-empty" hidden role="status">No matching master. Try a different title.</p>
-        @else
-            <p class="alert alert-info">Publish your first master to start creating listings in bulk.</p>
-        @endif
-        <a id="open-tour-studio" class="btn btn-outline-primary mt-3" aria-haspopup="dialog" href="{{ route('admin.tour-ai.index') }}">Prepare a new master</a>
+        <a id="open-tour-studio" class="btn btn-primary mb-3" aria-haspopup="dialog" href="{{ route('admin.tour-ai.index', [], false) }}">Prepare a new master</a>
+        <label for="bulk-search" class="form-label fw-bold d-block">Choose a master listing</label>
+        <input type="search" id="bulk-search" class="form-control mb-2" placeholder="Search published tour lists" maxlength="255">
+        <div id="bulk-options" class="list-group"></div>
+        <div id="bulk-status" role="status" class="my-2"></div>
+        <button id="more-masters" type="button" class="btn btn-outline-primary" hidden>Load more</button>
     </dialog>
     <style>
       #bulk-picker{width:min(94vw,640px);max-height:90dvh;border:0;border-radius:18px;padding:24px;margin:auto}
       #bulk-picker::backdrop{background:#080d1899}
+      #bulk-picker,#tour-studio-popup[open],#bulk-picker :is(.btn,input,.list-group,.list-group-item){border-radius:0}
       #bulk-options{overflow:auto;max-height:42dvh}
       #bulk-options a{overflow-wrap:anywhere}
       #bulk-options [hidden]{display:none}
@@ -37,39 +31,107 @@
     <script>
     (() => {
         const picker=document.getElementById('bulk-picker');
-        document.getElementById('open-bulk-picker').onclick=()=>picker.showModal();
+        const search=document.getElementById('bulk-search'), options=document.getElementById('bulk-options');
+        const more=document.getElementById('more-masters'), status=document.getElementById('bulk-status');
+        let page=0, timer, request;
+        async function load(pageNumber){
+            request?.abort();
+            const controller=request=new AbortController();
+            if(pageNumber===1)options.replaceChildren();
+            status.textContent='Loading published listings...';
+            more.hidden=true;
+            const url=new URL(@json(route('admin.manager-lists.tours', [], false)),location.origin);
+            url.search=new URLSearchParams({masters:1,q:search.value.trim(),page:pageNumber});
+            try{
+                const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'}});
+                if(!response.ok)throw Error();
+                const data=await response.json();
+                if(controller.signal.aborted)return;
+                for(const item of data.items){
+                    const a=document.createElement('a');
+                    a.className='list-group-item list-group-item-action';
+                    a.href=item.url;a.textContent=item.title;options.append(a);
+                }
+                page=pageNumber;
+                status.textContent=options.childElementCount?'':'No matching published listings. Try another title or prepare a new master.';
+                more.textContent='Load more';more.hidden=!data.more;
+            }catch(error){
+                if(controller.signal.aborted)return;
+                status.textContent='Could not load listings. Check your session and try again.';
+                page=pageNumber-1;more.textContent='Retry';more.hidden=false;
+            }
+        }
+        document.getElementById('open-bulk-picker').onclick=()=>{picker.showModal();load(1)};
         document.getElementById('close-bulk-picker').onclick=()=>picker.close();
-        const search=document.getElementById('bulk-search');
-        if(search) search.oninput=()=>{
-            const term=search.value.trim().toLowerCase();
-            const options=Array.from(picker.querySelectorAll('#bulk-options a'));
-            options.forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(term));
-            document.getElementById('bulk-empty').hidden=options.some(a=>!a.hidden);
+        picker.onclose=()=>{clearTimeout(timer);request?.abort()};
+        search.oninput=()=>{
+            request?.abort();clearTimeout(timer);more.hidden=true;
+            timer=setTimeout(()=>load(1),350);
         };
+        more.onclick=()=>load(page+1);
     })();
     </script>
     <dialog id="tour-studio-popup" aria-label="Tour List Assistant">
         <button type="button" aria-label="Close assistant" title="Close">&times;</button>
+        <div id="studio-loading" role="status">
+            <span>Opening the master listing editor...</span>
+            <button type="button" class="btn btn-light" hidden>Retry</button>
+            <a href="{{ route('admin.tour-ai.index', [], false) }}" target="_blank" rel="noopener" class="text-white">Open in new tab</a>
+        </div>
         <iframe title="Tour List Assistant"></iframe>
     </dialog>
     <style>
       #tour-studio-popup{padding:0;margin:auto;border:1px solid #ffffff35;border-radius:22px;background:#050505;width:min(96vw,1550px);height:92dvh;max-width:100vw;max-height:100dvh;overflow:hidden}
       #tour-studio-popup::backdrop{background:#080d18b8;backdrop-filter:blur(5px)}
       #tour-studio-popup iframe{width:100%;height:100%;border:0;display:block}
-      #tour-studio-popup>button{position:absolute;right:12px;top:12px;background:#333;border:1px solid #666;color:white;border-radius:50%;width:36px;height:36px;font:26px/1 Arial}
+      #studio-loading[hidden]{display:none!important;pointer-events:none}
+      #studio-loading:not([hidden]){position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:#16191e;color:white;text-align:center}
+      #tour-studio-popup>button{z-index:2;position:absolute;right:12px;top:12px;background:#333;border:1px solid #666;color:white;border-radius:50%;width:36px;height:36px;font:26px/1 Arial}
       body:has(#tour-studio-popup[open]){overflow:hidden}
       @media(max-width:700px){#tour-studio-popup{width:100vw;height:100dvh;border:0;border-radius:0}}
     </style>
     <script>
     (() => {
         const popup=document.getElementById('tour-studio-popup'), frame=popup.querySelector('iframe');
-        document.getElementById('open-tour-studio').onclick=function(event){
+        const launch=document.getElementById('open-tour-studio'), notice=document.getElementById('studio-loading');
+        const message=notice.querySelector('span'), retry=notice.querySelector('button');
+        let ready=false, timeout;
+        function loadStudio(){
+            ready=false;notice.hidden=false;retry.hidden=true;
+            message.textContent='Opening the master listing editor...';
+            clearTimeout(timeout);
+            timeout=setTimeout(()=>{
+                message.textContent='The editor is taking longer than expected.';
+                retry.hidden=false;
+            },12000);
+            frame.src=launch.href;
+        }
+        function focusEditor(){
+            if(!popup.open || !ready)return;
+            frame.focus();
+            frame.contentWindow.dispatchEvent(new frame.contentWindow.Event('studio-focus'));
+        }
+        function checkEditor(){
+            if(!frame.hasAttribute('src'))return;
+            clearTimeout(timeout);
+            try {ready=frame.contentDocument?.getElementById('studio')?.dataset.ready==='yes'}catch{ready=false}
+            notice.hidden=ready;
+            if(ready)requestAnimationFrame(focusEditor);
+            if(!ready){
+                message.textContent='The editor could not start. Open it directly to check your session or retry.';
+                retry.hidden=false;
+            }
+        }
+        frame.addEventListener('load',checkEditor);
+        frame.addEventListener('studio-ready',checkEditor);
+        retry.onclick=loadStudio;
+        launch.onclick=function(event){
             if(event.ctrlKey || event.metaKey || event.shiftKey || !popup.showModal) return;
             event.preventDefault();
             document.getElementById('bulk-picker').close();
             popup.showModal();
-            if(!frame.hasAttribute('src')) frame.src=this.href;
-            else frame.contentWindow.focus();
+            if(!ready)loadStudio();
+            else requestAnimationFrame(focusEditor);
         };
         popup.querySelector('button').onclick=()=>popup.close();
         popup.onclose=()=>{if(popup.dataset.saved && !popup.dataset.pending) location.reload()};
