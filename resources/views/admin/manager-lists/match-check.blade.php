@@ -36,8 +36,27 @@ function watchTourMatches(form) {
                 if (current !== serial) return;
                 if (!response.ok || !Number.isInteger(result.count)) throw new Error();
                 panel.textContent = result.count
-                    ? result.count+' matching tours · '+result.examples.join(' / ')
-                    : '0 matching tours. Start with a destination, then add duration, categories, months and activities one at a time.';
+                    ? result.count+' matching tours - '+result.examples.join(' / ')
+                    : '0 matching tours. '+(result.suggestions?.length?'Try one of these changes:':'Try another destination or fewer filters.');
+                for (const suggestion of result.suggestions || []) {
+                    const option=document.createElement('button');
+                    option.type='button';
+                    option.className='btn btn-outline-primary d-block mt-2 text-start';
+                    option.textContent=suggestion.label+' ('+suggestion.count+(suggestion.count===1?' tour)':' tours)');
+                    option.onclick=()=>{
+                        const changed=[];
+                        for (const field of form.elements) {
+                            const key=field.name.replace(/\[\]$/, '');
+                            if(!Object.hasOwn(suggestion.changes,key))continue;
+                            if(field.type==='checkbox')field.checked=false;
+                            else field.value=suggestion.changes[key]??'';
+                            changed.push(field);
+                        }
+                        for(const field of changed)field.dispatchEvent(new Event('change',{bubbles:true}));
+                        update();
+                    };
+                    panel.append(option);
+                }
                 if (strict) button.disabled = !result.count;
             } catch {
                 if(current===serial) expires=0;
