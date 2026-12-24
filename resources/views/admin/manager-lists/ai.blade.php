@@ -259,6 +259,15 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     a.href=url.href;a.target='_blank';a.rel='noopener';a.className='d-block mb-2';
     a.textContent=result.title+' / '+result.status;
     el('#saved').append(a);
+    if(result.status==='published' && result.bulk_url){
+       const bulk=new URL(result.bulk_url,location.href);
+       if(bulk.origin!==location.origin)return;
+       const link=document.createElement('a');
+       link.href=bulk.href;link.target='_blank';link.rel='noopener';
+       link.className='btn btn-outline-primary mb-3';
+       link.textContent='Bulk Create with AI';
+       el('#saved').append(link);
+    }
  }
  function restore(item){
     restoring=true;
@@ -328,7 +337,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     questionTitle.textContent=text;
     el('#stepNo').textContent=questionNumber();
     quick.replaceChildren();
-    const values=step==='start'?[1,2,3,5]:step==='faq'?[0,3,5,10]:[];
+    const values=step==='faq'?[0,3,5,10]:[];
     values.forEach(n=>{
        const chip=document.createElement('button');
        chip.type='button';chip.textContent=String(n);
@@ -412,7 +421,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     const help=/^(help|msaada|what can you do|how does this work|unafanyaje kazi)$/.test(words);
     if(!sw && !hello && !thanks && !help && words) return false;
     const prompts={
-       start:['How many lists do you need? Choose a number below or type your own.','Unahitaji list ngapi? Chagua au andika idadi.'],
+       start:['How many lists do you need? Type your own number.','Unahitaji list ngapi? Andika idadi.'],
        description:['Which destination or tour style should we cover? For example, family safaris in Tarangire.','Unahitaji list ya eneo au aina gani ya safari? Mfano, safari za familia Tarangire.'],
        faq:['How many FAQs would you like, from 0 to 20?','Unahitaji maswali mangapi ya FAQ, kuanzia 0 hadi 20?'],
        details:['Which topics should I cover? You can also skip this step.','Nizungumzie mada gani? Unaweza pia kuruka hatua hii.'],
@@ -587,9 +596,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  function start(){
     step='start';
-    ask('How many tour lists would you like to create?',value=>{
+    ask('How many tour lists would you like to create? For bulk publishing, create one master first.',value=>{
     total=Number(value);next();
- },'Start','Enter a number, for example 3');
+ },'Start','Type the number of lists');
  }
  restore(records[0]||null);
  if(!records.length)beep();

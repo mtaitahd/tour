@@ -12,7 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        $schedule->call(fn () => app(\App\Services\TourAudienceBatch::class)->tick())
+            ->name('tour-audience-publish')->everyMinute()->withoutOverlapping(5);
     }
 
     /**

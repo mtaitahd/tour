@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Models\{Activity, Destination, ManagerList, Setting, TourCategory, TourPackage};
+use App\Models\{Destination, ManagerList, Setting, TourPackage};
 use App\Services\TourListWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,29 +51,7 @@ class TourAiController extends ManagerListController
         $full = $context['stage'] !== 'start';
         if ($full) {
             $data = $this->listingData($request);
-            $matches = (new ManagerList($data))->scopedTours()
-                ->with(['destinations:id,name','activities:id,name','categories:id,name'])
-                ->orderBy('id')->limit(8)->get();
-            if ($matches->isEmpty()) {
-                throw ValidationException::withMessages(['criteria'=>'No matching tours. Change criteria before generating.']);
-            }
-            $context['matching_tour_titles'] = $matches->pluck('title');
-            $context['matching_packages'] = $matches->map(fn ($tour) => [
-                'title'=>$tour->title, 'days'=>$tour->duration_days, 'level'=>$tour->tour_level,
-                'start'=>$tour->starting_point, 'end'=>$tour->ending_point,
-                'destinations'=>$tour->destinations->pluck('name')->take(12),
-                'activities'=>$tour->activities->pluck('name')->take(12),
-                'categories'=>$tour->categories->pluck('name')->take(12),
-                'overview'=>Str::limit(strip_tags((string)$tour->overview), 320),
-            ]);
-            $context['previous'] = array_intersect_key($data, TourListWriter::FIELDS + ['faqs'=>true]);
-            $context['criteria'] = [
-                'destinations'=>Destination::whereIn('id',$data['destination_ids'])->pluck('name'),
-                'categories'=>TourCategory::whereIn('id',$data['category_ids'])->get(['type','name']),
-                'activities'=>Activity::whereIn('id',$data['activity_ids'])->pluck('name'),
-                'months'=>array_values(array_intersect_key(TourPackage::MONTHS,array_flip($data['available_months']))),
-                'days'=>$data['duration_days'], 'level'=>$data['tour_level'], 'rating'=>$data['physical_rating'],
-            ];
+            $context += $writer->packageContext($data);
         } else {
             $terms = collect(preg_split('/[^\pL\pN]+/u', $context['brief']))
                 ->filter(fn ($term)=>mb_strlen($term)>=3)
@@ -93,20 +71,7 @@ class TourAiController extends ManagerListController
             return response()->json(['reply'=>Str::limit(trim(strip_tags((string)($result['reply'] ?? ''))),1200)
                 ?: 'Which destination or type of tour should we focus on?']);
         }
-        $rules = [];
-        foreach (TourListWriter::FIELDS as $key=>$max) {
-            if (!$full && str_starts_with($key, 'meta_')) continue;
-            $rules[$key] = "required|string|max:$max";
-        }
-        if ($full) {
-            $rules['faqs'] = 'present|array|size:'.$context['faq_count'];
-            $rules['faqs.*.question'] = 'required|string|distinct:ignore_case|max:500';
-            $rules['faqs.*.answer'] = 'required|string|max:5000';
-        }
-        $result = validator($result,$rules)->validate();
-        array_walk_recursive($result, function (&$value) {
-            $value = trim(strip_tags($value));
-        });
+        $result = $writer->validateCopy($result, $full, (int)$context['faq_count']);
         $result['slug'] = $this->uniqueSlug($result['slug'] ?: $result['title']);
         return response()->json($result);
     }
@@ -156,6 +121,6 @@ class TourAiController extends ManagerListController
         $data['status'] = $request->status;
         $list = ManagerList::create($data);
         $request->session()->forget('tour_ai_review');
-        return response()->json(['title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list)]);
+        return response()->json(['title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list), 'bulk_url'=>route('admin.tour-bulk.show',$list)]);
     }
 }

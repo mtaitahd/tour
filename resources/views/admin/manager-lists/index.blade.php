@@ -46,6 +46,9 @@
                 <td><span class="badge {{ $list->status === 'published' ? 'bg-success' : 'bg-secondary' }}">{{ ucfirst($list->status) }}</span></td>
                 <td>@if($list->status === 'published')<a href="{{ route('manager-lists.show', $list->slug) }}" target="_blank">/collections/{{ $list->slug }} <i class="bi bi-box-arrow-up-right"></i></a>@else<span class="text-muted">Not public</span>@endif</td>
                 <td class="text-end">
+                    @if($listType === 'tours' && $list->status === 'published')
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.tour-bulk.show',$list) }}">Bulk Create with AI</a>
+                    @endif
                     <a class="btn btn-sm btn-outline-info" href="{{ route('admin.manager-lists.preview', $list) }}" target="_blank" rel="noopener" title="Preview listing"><i class="bi bi-eye"></i> Preview</a>
                     @if($list->status === 'published')
                         <a class="btn btn-sm btn-info" href="{{ route('manager-lists.show', $list->slug) }}" target="_blank" rel="noopener" title="View live listing"><i class="bi bi-box-arrow-up-right"></i> View Live</a>
