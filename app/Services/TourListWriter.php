@@ -29,7 +29,9 @@ class TourListWriter
             $properties['faqs'] = ['type'=>'array', 'items'=>$object(['question'=>$string, 'answer'=>$string])];
         }
         $instructions = 'Write one original tour collection for travellers in English unless asked otherwise. Plain text only. '
-            .'Use a descriptive title, lowercase hyphenated URL slug, distinctive caption and engaging, practical introduction. '
+            .'The caption is the visible H1. Write a concise, distinctive collection heading of at most 12 words, not a summary. '
+            .'Write a descriptive title, short lowercase hyphenated URL slug and engaging, practical introduction in paragraphs. '
+            .'When matching_tour_titles are supplied, ground the copy in these examples. Do not combine separate tours or selected alternatives into a single itinerary. '
             .'Respect selected filters above all other input. Never invent prices, guaranteed sightings, departures or inclusions. '
             .'When revising, preserve unaffected content. Use exactly faq_count distinct practical FAQs if requested. '
             .'Write a concise page-specific SEO title, natural unique meta summary and relevant comma-separated keywords. '

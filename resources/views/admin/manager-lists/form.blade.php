@@ -61,6 +61,8 @@
 </div></div></section>
 <template id="faq-template"><div class="border rounded p-3 mb-3 faq-row"><div class="d-flex justify-content-between"><strong>FAQ</strong><button class="btn btn-sm btn-outline-danger remove-faq" type="button">Remove</button></div><div class="mt-2"><label class="form-label">Question</label><input class="form-control" data-name="question" maxlength="500"></div><div class="mt-2"><label class="form-label">Answer</label><textarea class="form-control" data-name="answer" rows="3"></textarea></div></div></template>
 <script>
+@include('admin.manager-lists.match-check')
+watchTourMatches(document.getElementById('manager-list-form'));
 document.addEventListener('DOMContentLoaded', function () {
     const list = document.getElementById('faq-list');
     document.getElementById('add-faq').addEventListener('click', function () {

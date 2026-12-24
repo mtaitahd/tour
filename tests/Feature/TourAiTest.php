@@ -31,6 +31,14 @@ class TourAiTest extends TestCase
         $input['stage']='finish';
         $this->postJson($generate,$input+$copy)->assertUnprocessable();
         $input['duration_days']=3;
+        $matches = route('admin.manager-lists.matches');
+        $this->postJson($matches,['duration_days'=>3])->assertOk()->assertJson(['count'=>0]);
+        $this->postJson($generate,$input+$copy)->assertUnprocessable();
+        \App\Models\TourPackage::create([
+            'title'=>'Three day example','slug'=>'three-day-example','duration_days'=>3,
+            'status'=>'published','no_robots'=>false,'pricing_source'=>'none',
+        ]);
+        $this->postJson($matches,['duration_days'=>3])->assertOk()->assertJson(['count'=>1]);
         $this->postJson($generate,$input+$copy)->assertOk()->assertJson($full);
         $save = route('admin.tour-ai.save');
         $this->postJson($save,['status'=>'published','approved'=>1,'token'=>'wrong'])->assertStatus(409);

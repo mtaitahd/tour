@@ -44,6 +44,11 @@ class TourAiController extends ManagerListController
         $full = $context['stage'] !== 'start';
         if ($full) {
             $data = $this->listingData($request);
+            $matches = (new ManagerList($data))->scopedTours()->limit(8)->pluck('title');
+            if ($matches->isEmpty()) {
+                throw ValidationException::withMessages(['criteria'=>'No matching tours. Change criteria before generating.']);
+            }
+            $context['matching_tour_titles'] = $matches;
             $context['previous'] = array_intersect_key($data, TourListWriter::FIELDS + ['faqs'=>true]);
             $context['criteria'] = [
                 'destinations'=>Destination::whereIn('id',$data['destination_ids'])->pluck('name'),
@@ -111,6 +116,9 @@ class TourAiController extends ManagerListController
         $review = $request->session()->get('tour_ai_review');
         abort_unless($review && $review['user'] === $request->user()->id && hash_equals($review['token'],$request->token),409,'Preview this list again.');
         $data = $review['data'];
+        if ($request->status === 'published' && !(new ManagerList($data))->scopedTours()->exists()) {
+            throw ValidationException::withMessages(['criteria'=>'No matching tours. Go back to review and change criteria or save a draft.']);
+        }
         $this->checkCopy($data);
         $data['status'] = $request->status;
         $list = ManagerList::create($data);

@@ -48,3 +48,4 @@
             <div class="row g-2">@forelse($activities as $activity)<div class="col-6 col-md-4 col-lg-3"><label class="form-check"><input class="form-check-input" type="checkbox" name="activity_ids[]" value="{{ $activity->id }}" @checked(in_array($activity->id, $selectedActivities, true))><span class="form-check-label">{{ $activity->name }}</span></label></div>@empty<p class="text-muted">No activities available.</p>@endforelse</div>
             <small class="text-muted">Select one or more activities. Choose at least one listing criterion above.</small>
         </div></div>
+<div data-tour-matches class="border rounded p-3 mb-3" role="status" aria-live="polite"></div>

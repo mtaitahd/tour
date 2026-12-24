@@ -87,6 +87,25 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  #studio.welcome header{display:none}
 }
 @media(max-height:500px){#studio aside .brand{display:none}#studio aside{gap:2px}}
+#studio #thinking{width:min(100%,900px);margin:12px auto 20px;color:var(--muted);font-size:15px}
+#studio #thinking .spinner-border{color:#558cf2;vertical-align:middle;margin-right:9px}
+#studio #questionCard{position:relative;width:min(100%,800px);flex:none;margin:10px auto 0;padding:18px 22px;border:1px solid var(--line);border-radius:22px;background:var(--bg);box-shadow:0 8px 32px #0002;max-height:52dvh;overflow:auto}
+#studio.welcome #questionCard{max-height:72dvh}
+#studio.welcome #history{display:none}
+#studio #stepNo{color:var(--muted);font-weight:600;font-size:13px}
+#studio #questionTitle{font-size:clamp(16px,1.5vw,21px);line-height:1.35;margin:6px 30px 14px 0;font-weight:500}
+#studio #quick{display:flex;gap:8px;flex-wrap:wrap}
+#studio #quick button,#studio #resumeQuestion{color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:22px;min-width:46px;padding:6px 16px;margin-bottom:12px}
+#studio #quick button:hover{border-color:var(--blue)}
+#studio #resumeQuestion{margin:12px auto}
+#studio #hideQuestion{position:absolute;right:8px;top:6px}
+#studio #questionCard [hidden],#studio #resumeQuestion[hidden]{display:none}
+#studio #questionCard .bar{min-height:60px}
+#studio #questionCard #problem:empty{display:none}
+#studio #questionCard #problem{font-size:14px}
+#studio #criteria-title small{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}
+@media(max-width:700px){#studio #questionCard{padding:14px}#studio footer{font-size:10px}}
+@media(max-height:500px){#studio #questionCard{max-height:63dvh}#studio footer{display:none}}
 </style>
 </head>
 <body>
@@ -99,6 +118,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     <a class="tool" id="back" href="{{ route('admin.manager-lists.tours') }}" title="Manager Tour Lists" aria-label="Manager Tour Lists"><i class="bi bi-list-ul"></i> Tour lists</a>
     <div class="history-label">Chats on this browser</div>
     <div id="chats"></div>
+    <button class="tool" id="audioToggle" type="button"><i></i><span>Sound on</span></button>
+    <audio id="cue" preload="auto" src="{{ asset('asset/tour-question.wav') }}"></audio>
     <button class="tool" id="theme" aria-label="Switch theme"><i></i> Switch theme</button>
   </aside>
   <main>
@@ -106,6 +127,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     <div id="history">
       <div id="saved"></div>
       <div class="thread" role="log" aria-live="polite"></div>
+      <div id="thinking" role="status" aria-live="polite" hidden>
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span id="thinkingText"></span>
+      </div>
       <div id="review" hidden class="my-3">
         <div id="seo" class="p-3 rounded mb-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
         <details class="mb-2"><summary>Review all generated text and FAQs</summary><div id="copyReview" class="p-2" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
@@ -113,6 +137,12 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
       </div>
     </div>
     <div id="storageWarning" role="status"></div>
+    <button type="button" id="resumeQuestion" hidden>Resume question</button>
+    <section id="questionCard" role="dialog" aria-labelledby="questionTitle">
+      <button type="button" class="tool" id="hideQuestion" aria-label="Minimize question"><i class="bi bi-chevron-down"></i></button>
+      <div id="stepNo"></div>
+      <h2 id="questionTitle" aria-live="polite"></h2>
+      <div id="quick"></div>
     <div id="problem" role="alert"></div>
     <form id="composer">
       <div class="bar">
@@ -122,11 +152,12 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
       </div>
       <div id="actions"></div>
     </form>
+    </section>
     <footer>Prompts and listing details go to OpenAI. Only approved lists are saved.</footer>
   </main>
   <dialog aria-labelledby="criteria-title">
     <form id="filters">
-      <h2 class="h5" id="criteria-title">Choose matching packages</h2>
+      <h2 class="h5" id="criteria-title"><small>Question 3 of 8</small>Choose matching packages</h2>
       @include('admin.manager-lists.criteria', [
           'selectedDestinations'=>[], 'selectedCategoryByType'=>collect(), 'selectedLegacyCategories'=>collect(),
           'selectedMonths'=>[], 'selectedActivities'=>[]
@@ -141,6 +172,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 (() => {
  const el = s => document.querySelector('#studio '+s);
  const chat=el('.thread'), box=el('textarea'), actions=el('#actions'), modal=el('dialog'), filters=el('#filters');
+ @include('admin.manager-lists.match-check')
+ const refreshMatches=watchTourMatches(filters);
+ function openCriteria(){modal.showModal();refreshMatches()}
  const urls = {
     generate: @json(route('admin.tour-ai.generate')),
     review: @json(route('admin.tour-ai.review')),
@@ -263,6 +297,59 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
 
  filters.addEventListener('input',remember);
  filters.addEventListener('change',remember);
+ const questionCard=el('#questionCard'), questionTitle=el('#questionTitle'), quick=el('#quick');
+ const cue=el('#cue'), audioToggle=el('#audioToggle');
+ let sound=true;
+ try {sound=localStorage.getItem('tour-question-sound')!=='off'} catch {}
+ function soundLabel(){
+    audioToggle.setAttribute('aria-pressed',String(sound));
+    audioToggle.title=sound?'Mute question sound':'Enable question sound';
+    audioToggle.querySelector('i').className=sound?'bi bi-volume-up':'bi bi-volume-mute';
+    audioToggle.querySelector('span').textContent=sound?'Sound on':'Sound off';
+ }
+ function beep(){
+    if(!sound || document.hidden || (popup && !popup.open))return;
+    cue.volume=0.35;
+    cue.currentTime=0;
+    cue.play().catch(()=>{audioToggle.title='Click to enable question sound'});
+ }
+ soundLabel();
+ audioToggle.onclick=()=>{
+    sound=!sound;
+    try {localStorage.setItem('tour-question-sound',sound?'on':'off')} catch {}
+    soundLabel();
+    if(sound)beep();else cue.pause();
+ };
+ function questionNumber(){
+    const index={start:1,description:2,criteria:3,faq:4,details:5,ready:6,preview:7,approval:8}[step];
+    return index ? 'Question '+index+' of 8' : 'Complete';
+ }
+ function showQuestion(text){
+    questionTitle.textContent=text;
+    el('#stepNo').textContent=questionNumber();
+    quick.replaceChildren();
+    const values=step==='start'?[1,2,3,5]:step==='faq'?[0,3,5,10]:[];
+    values.forEach(n=>{
+       const chip=document.createElement('button');
+       chip.type='button';chip.textContent=String(n);
+       chip.onclick=()=>{if(!busy){box.value=String(n);box.oninput();run(submit)}};
+       quick.append(chip);
+    });
+    questionCard.hidden=false;
+    el('#resumeQuestion').hidden=true;
+    questionCard.getAnimations?.().forEach(a=>a.cancel());
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+       questionCard.animate?.([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:200});
+    }
+    if(!restoring && step!=='done')beep();
+ }
+ el('#hideQuestion').onclick=()=>{
+    questionCard.hidden=true;el('#resumeQuestion').hidden=false;
+ };
+ el('#resumeQuestion').onclick=()=>{
+    questionCard.hidden=false;el('#resumeQuestion').hidden=true;
+    if(send)box.focus();
+ };
  function syncSend(){
     const button=el('#send');
     button.hidden=!send || !box.value.trim();
@@ -293,18 +380,16 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     busy=true;
     el('#problem').textContent='';
     box.disabled=true; el('#send').disabled=true;
-    const info=document.createElement('span');
-    info.textContent='Working…'; info.className='spinner-border spinner-border-sm mt-2';
-    actions.append(info);
     actions.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {await fn()} catch(e) {el('#problem').textContent=e.message}
     finally {
-      busy=false; remember(); info.remove(); box.disabled=false; syncSend(); if(send && !modal.open) box.focus({preventScroll:true});
+      busy=false; remember(); box.disabled=false; syncSend(); if(send && !modal.open) box.focus({preventScroll:true});
       actions.querySelectorAll('button').forEach(b=>b.disabled=false);
     }
  }
  function ask(question, callback=null, label='Send', placeholder='Type your answer…') {
-    say(question);
+    showQuestion(question);
+    say(step==='done'?question:questionNumber()+' - '+question);
     send=callback; actions.replaceChildren(); box.value=''; box.hidden=!send; box.placeholder=placeholder; syncSend();
         box.style.height='auto';
     box.inputMode=question.startsWith('How many')?'numeric':'text';
@@ -314,16 +399,31 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  async function submit() {
     const value=box.value.trim();
-    studio.classList.remove('welcome'); if(value) say(value,true);
+    if(step==='start' && (!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value)))) throw Error('Enter a positive whole number.');
+    if(step==='faq' && (!/^\d+$/.test(value)||Number(value)>20)) throw Error('Enter a whole number from 0 to 20.');
+    studio.classList.remove('welcome');
+    if(value) say(value,true);
     await send(value);
  }
  el('#composer').onsubmit=e=>{e.preventDefault(); if(send && box.value.trim())run(submit)};
  box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(send && box.value.trim())run(submit)}};
  async function post(url, data) {
-    const res=await fetch(url,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data});
-    const json=await res.json().catch(()=>null);
-    if(!res.ok||!json) throw Error(Object.values(json?.errors||{}).flat().join(' ') || (res.status<500 && json?.message) || 'Unable to complete this step. Check your session and try again.');
-    return json;
+    const status=el('#thinking');
+    const label=url===urls.save?'Saving':url===urls.review?'Preparing preview':'Thinking';
+    el('#thinkingText').textContent=label+'\u2026  \u00b7  List '+position+' of '+total;
+    questionCard.hidden=true;
+    status.hidden=false;
+    status.scrollIntoView({block:'nearest'});
+    try {
+       const res=await fetch(url,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data});
+       const json=await res.json().catch(()=>null);
+       if(!res.ok||!json) throw Error(Object.values(json?.errors||{}).flat().join(' ') || (res.status<500 && json?.message) || 'Unable to complete this step. Check your session and try again.');
+       return json;
+    } finally {
+       questionCard.hidden=false;
+       status.hidden=true;
+       el('#thinkingText').textContent='';
+    }
  }
  function payload(stage,changes='') {
     const data=new FormData(filters);
@@ -341,19 +441,19 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  function description(){
     step='description';
-    ask('What should this list cover? Include a destination, travel style or audience.',async value=>{
+    ask('What should list '+position+' of '+total+' cover? Include a destination, travel style or audience.',async value=>{
       if(!value) throw Error('Describe your tour list first.');
       brief=value;
       draft=await post(urls.generate,payload('start'));
       say([draft.title,'/collections/'+draft.slug,draft.caption,draft.introduction].join('\n\n'));
       criteria();
-      modal.showModal();
+      openCriteria();
     },'Generate introduction','Example: Family safaris in Tarangire for first-time visitors');
  }
  function criteria(){
       step='criteria';
       ask('Which tour packages should appear here?');
-      action('Choose criteria',()=>modal.showModal(),true);
+      action('Choose criteria',()=>openCriteria(),true);
  }
  el('#closeFilters').onclick=()=>modal.close();
  filters.onchange=event=>{
@@ -367,22 +467,23 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
       [...filters.querySelectorAll('[name="destination_ids[]"]:checked')].map(i=>i.parentElement.innerText.trim()).join(', ')||'Select destinations…';
  };
  filters.onsubmit=e=>{
+    if(filters.querySelector('button.btn-primary:not([type])').disabled){e.preventDefault();return}
     e.preventDefault();
     if(![...new FormData(filters).values()].some(Boolean)){
        el('#filterError').textContent='Choose at least one criterion.';return;
     }
     el('#filterError').textContent='';
     modal.close(); el('#review').hidden=true;
+    say(filters.querySelector('[data-tour-matches]').textContent,true);
     faq();remember();
  };
  function faq(){
     step='faq';
     ask('How many FAQs do you need? Enter 0 to 20.',value=>{
-      if(!/^\d+$/.test(value)||Number(value)>20) throw Error('Enter a whole number from 0 to 20.');
       count=Number(value);
       details();
     });
-    action('Change criteria',()=>modal.showModal());
+    action('Change criteria',()=>openCriteria());
  }
  function details(){
       step='details';
@@ -391,8 +492,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         topics=value;
         await generate('finish');
       },'Generate list and SEO');
-      action('Skip and generate',()=>send(''));
-      action('Change criteria',()=>modal.showModal());
+      action('Skip and generate',()=>{say('Use AI suggestions',true);return send('')});
+      action('Change criteria',()=>openCriteria());
  }
  async function generate(stage,changes='') {
     draft=await post(urls.generate,payload(stage,changes));
@@ -403,7 +504,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     step='ready';
     ask('Your list is ready with '+draft.faqs.length+' FAQs. Preview it or describe a change.',revise,'Revise');
     action('Preview list',preview,true);
-    action('Change criteria',()=>modal.showModal());
+    action('Change criteria',()=>openCriteria());
  }
  async function revise(value){
     if(!value) throw Error('Describe what to change.');
@@ -418,8 +519,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     el('#seo').textContent=[draft.meta_title,'/collections/'+draft.slug,draft.meta_description,'Keywords: '+draft.meta_keywords].join('\n');
     el('#review').hidden=false;
     ask('Does anything need changing? Describe it below or approve this preview.',revise,'Revise');
-    action('Change criteria',()=>modal.showModal());
+    action('Change criteria',()=>openCriteria());
     action('Approve preview',()=>{
+      say('Preview approved',true);
       step='approval';
       ask('How would you like to save this list?');
       action('Save draft',()=>save('draft'),true);
@@ -435,7 +537,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     links.push(result);addLink(result);say(result.title+' saved as '+result.status+'.');
     if(popup) popup.dataset.saved='1';
     el('#review').hidden=true;
-    if(++position<=total) next();
+    if(++position<=total){say('List '+position+' of '+total);next()}
     else {
       if(popup) delete popup.dataset.pending;
       done();
@@ -448,11 +550,11 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  function start(){
     step='start';
     ask('How many tour lists would you like to create?',value=>{
-    if(!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value))) throw Error('Enter a positive whole number.');
     total=Number(value);next();
  },'Start','Enter a number, for example 3');
  }
  restore(records[0]||null);
+ if(!records.length)beep();
 })();
 </script>
 </body></html>

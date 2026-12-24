@@ -90,6 +90,7 @@ Route::middleware(['auth', 'panel-access', 'active', 'force-password-change'])->
             Route::post('review', 'review')->name('review');
             Route::post('save', 'save')->name('save');
         });
+        Route::post('manager-lists/matches', [\App\Http\Controllers\Admin\ManagerListController::class, 'matches'])->middleware('throttle:90,1')->name('manager-lists.matches');
         Route::get('manager-lists/tours', [\App\Http\Controllers\Admin\ManagerListController::class, 'tours'])->name('manager-lists.tours');
         Route::get('manager-lists/pages', [\App\Http\Controllers\Admin\ManagerListController::class, 'pages'])->name('manager-lists.pages');
         Route::get('manager-lists/{manager_list}/preview', [\App\Http\Controllers\ManagerListController::class, 'preview'])->name('manager-lists.preview');

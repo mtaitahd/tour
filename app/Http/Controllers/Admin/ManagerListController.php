@@ -43,6 +43,20 @@ class ManagerListController extends Controller
         return view('admin.manager-lists.form', $this->formData(new ManagerList(['content_type' => $type, 'status' => 'draft'])));
     }
 
+    public function matches(Request $request)
+    {
+        // Use only the filters, even when editing an existing slug.
+        $request->replace($request->only([
+            'category_ids', 'group_category', 'destination_ids', 'duration_days',
+            'physical_rating', 'tour_level', 'available_months', 'activity_ids',
+        ]) + ['title'=>'Preview', 'content_type'=>'tours', 'status'=>'draft']);
+        $data = $this->normaliseContent($this->validated($request));
+        $query = (new ManagerList($data))->scopedTours();
+        $count = $query->count();
+        $examples = $count ? $query->limit(3)->pluck('title') : [];
+        return response()->json(compact('count', 'examples'));
+    }
+
     public function store(Request $request)
     {
         $validated = $this->validated($request);

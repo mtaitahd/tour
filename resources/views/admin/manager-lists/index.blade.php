@@ -71,6 +71,7 @@
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    @include('admin.manager-lists.match-check')
     const modalElement = document.getElementById('manager-list-modal');
     const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
     const modalBody = modalElement.querySelector('.modal-body');
@@ -90,6 +91,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const form = documentFragment.querySelector('#manager-list-form');
             if (!form) throw new Error('The listing form was not found.');
             modalBody.replaceChildren(form);
+            watchTourMatches(form);
             const faqTemplate = documentFragment.querySelector('#faq-template');
             if (faqTemplate) modalBody.append(faqTemplate);
             if (window.tinymce) {

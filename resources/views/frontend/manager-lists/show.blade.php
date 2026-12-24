@@ -283,7 +283,17 @@
             <main class="sfb-results" id="sfb-results-start" aria-label="{{ $managerList->title }}">
                 <header class="sfb-results-header">
                     <h1>{{ $listHeading }}</h1>
-                    @if($managerList->introduction)<div class="manager-list-introduction">{!! $managerList->introduction !!}</div>@endif
+                    @if($managerList->introduction)
+                        <div class="manager-list-introduction">
+                            @if($isTourList && strip_tags($managerList->introduction) === $managerList->introduction)
+                                @foreach(preg_split('/\R\s*\R/u', trim($managerList->introduction)) as $paragraph)
+                                    <p>{{ $paragraph }}</p>
+                                @endforeach
+                            @else
+                                {!! $managerList->introduction !!}
+                            @endif
+                        </div>
+                    @endif
                 </header>
                 @if($isTourList)
                     <div class="sfb-selected-filters" aria-label="Selected filters">
