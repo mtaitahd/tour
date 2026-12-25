@@ -131,7 +131,14 @@ class LoginPanelAccessTest extends TestCase
         $response = $this->actingAs($user)->post('/logout');
 
         $this->assertGuest();
-        $response->assertRedirect('/');
+        $response->assertRedirect(route('login'));
+    }
+
+    public function test_package_editor_logout_returns_to_login(): void
+    {
+        $user = User::factory()->packageEditor()->create(['permissions' => ['destinations']]);
+        $this->actingAs($user)->post(route('logout'))->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     /**
