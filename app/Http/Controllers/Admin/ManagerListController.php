@@ -123,11 +123,11 @@ class ManagerListController extends Controller
         return redirect()->route($type === 'pages' ? 'admin.manager-lists.pages' : 'admin.manager-lists.tours')->with('success', 'Listing deleted.');
     }
 
-    protected function validated(Request $request, ?ManagerList $list = null): array
+    protected function validated(Request $request, ?ManagerList $list = null, bool $generation = false): array
     {
         $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', Rule::unique('manager_lists', 'slug')->ignore($list?->id)],
+            'title' => [$generation ? 'nullable' : 'required', 'string', 'max:255'],
+            'slug' => $generation ? ['nullable', 'string', 'max:255'] : ['nullable', 'string', 'max:255', Rule::unique('manager_lists', 'slug')->ignore($list?->id)],
             'content_type' => ['required', $list ? Rule::in([$list->content_type]) : Rule::in(['tours', 'pages'])],
             'caption' => ['nullable', 'string', 'max:500'],
             'introduction' => ['nullable', 'string'],

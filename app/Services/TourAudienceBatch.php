@@ -255,7 +255,7 @@ class TourAudienceBatch
         $context=$this->writer->packageContext($data);
         $count=count($data['faqs']);
         $context['previous']['introduction']=Str::limit(strip_tags((string)$master->introduction),6000);
-        $context['avoid_titles']=ManagerList::where('status','published')->latest('id')->limit(50)->pluck('title')->all();
+        $context += $this->writer->existingCopyContext($context + ['brief'=>$master->title.' '.$job->point]);
         if ($job->error) $context['previous_error'] = $job->error;
         $context['audience_aliases']=TourAudienceName::aliases($job->point);
         $context['slot']=(int)DB::table(self::TABLE)->where('batch_key',$job->batch_key)->where('id','<=',$job->id)->count();

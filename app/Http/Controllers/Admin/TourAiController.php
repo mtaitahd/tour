@@ -56,7 +56,7 @@ class TourAiController extends ManagerListController
         }
         $full = $context['stage'] !== 'start';
         if ($full) {
-            $data = $this->listingData($request);
+            $data = $this->listingData($request, true);
             $context += $writer->packageContext($data);
         } else {
             $terms = collect(preg_split('/[^\pL\pN]+/u', $context['brief']))
@@ -71,33 +71,39 @@ class TourAiController extends ManagerListController
                 ->where('tour_packages.status','published')->where('tour_packages.no_robots',false))
                 ->orderBy('name')->limit(40)->pluck('name');
         }
-        $context['avoid_titles'] = ManagerList::where('status','published')->latest('id')->limit(25)->pluck('title');
-        $result = $writer->write($context, $full, (int)$request->user()->id);
-        if (($result['action'] ?? null) !== 'generate') {
-            return response()->json(['reply'=>Str::limit(trim(strip_tags((string)($result['reply'] ?? ''))),1200)
-                ?: 'Which destination or type of tour should we focus on?']);
+        $context += $writer->existingCopyContext($context);
+        // Check the whole database, not just the examples included in the AI prompt.
+        // One bounded repair attempt avoids an endless chain of chargeable requests.
+        for ($attempt=0; $attempt<2; $attempt++) {
+            $result = $writer->write($context, $full, (int)$request->user()->id);
+            if (($result['action'] ?? null) !== 'generate') {
+                return response()->json(['reply'=>Str::limit(trim(strip_tags((string)($result['reply'] ?? ''))),1200)
+                    ?: 'Which destination or type of tour should we focus on?']);
+            }
+            $copy = $writer->validateCopy($result, $full, (int)$context['faq_count']);
+            $copy['slug'] = $this->uniqueSlug($copy['slug'] ?: $copy['title']);
+            $duplicates = $writer->duplicateCopy($copy);
+            if (!$duplicates) return response()->json($copy);
+            $context['previous'] = $copy;
+            $context['duplicate_fields'] = $duplicates;
+            $context['previous_error'] = 'Existing listing content conflicts with these fields. Rewrite the conflicting fields with original text: '.implode(', ',array_keys($duplicates));
         }
-        $result = $writer->validateCopy($result, $full, (int)$context['faq_count']);
-        $result['slug'] = $this->uniqueSlug($result['slug'] ?: $result['title']);
-        return response()->json($result);
+        throw ValidationException::withMessages(['ai'=>'AI returned content that already exists ('.implode(', ',array_keys($duplicates)).'). Your previous draft is preserved. Request a different version.']);
     }
 
-    private function listingData(Request $request): array
+    private function listingData(Request $request, bool $generation = false): array
     {
         $request->merge(['content_type'=>'tours','status'=>'draft']);
-        $data = $this->normaliseContent($this->validated($request));
-        $data['slug'] = Str::slug($data['slug'] ?: $data['title']);
+        $data = $this->normaliseContent($this->validated($request, null, $generation));
+        $data['slug'] = Str::slug(($data['slug'] ?? '') ?: ($data['title'] ?? ''));
         $data['introduction'] = trim(strip_tags($data['introduction'] ?? ''));
         return $data;
     }
 
     private function checkCopy(array $data): void
     {
-        foreach (['title','slug','caption','meta_title','meta_description','meta_keywords'] as $field) {
-            if (ManagerList::where($field, $data[$field])->exists()) {
-                throw ValidationException::withMessages([$field=>'This '.str_replace('_',' ',$field).' already exists. Request a new version.']);
-            }
-        }
+        $duplicates = app(TourListWriter::class)->duplicateCopy($data);
+        if ($duplicates) throw ValidationException::withMessages(collect($duplicates)->mapWithKeys(fn ($value,$field)=>[$field=>'This '.str_replace('_',' ',$field).' already exists. Request a new version.'])->all());
     }
 
     public function review(Request $request)

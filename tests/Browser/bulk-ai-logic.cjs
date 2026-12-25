@@ -10,6 +10,16 @@ test('all inline scripts parse',()=>{
         for(const [,script] of src.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new vm.Script(stripJson(script)),n);
     }
 });
+test('revision rejects incomplete AI output without discarding the previous draft',async()=>{
+    const copy={title:'Original title',slug:'original',caption:'Heading',introduction:'Intro',meta_title:'SEO title',meta_description:'Description',meta_keywords:'safari',faqs:Array.from({length:5},(_,i)=>({question:'Question '+i,answer:'Answer '+i}))};
+    const ctx=vm.createContext({draft:copy,count:5,token:'old',urls:{generate:'/generate'},payload(){},el(){return {}},ready(){},async post(){return {title:'',faqs:[]}}});
+    vm.runInContext(extract(' async function generate(',' function ready('),ctx);
+    assert.equal(ctx.completeDraft(copy,5),true);
+    assert.equal(ctx.completeDraft({...copy,faqs:[]},5),false);
+    await assert.rejects(ctx.generate('revise','another title'),/previous draft is unchanged/);
+    assert.equal(ctx.draft,copy);
+    assert.equal(ctx.token,'old');
+});
 test('recover old master links safely',()=>{
     const ctx=vm.createContext({URL,location:{href:'http://localhost/tour/admin/tour-ai',origin:'http://localhost'}});
     vm.runInContext(extract(' function publishedMaster(',' function addLink('),ctx);

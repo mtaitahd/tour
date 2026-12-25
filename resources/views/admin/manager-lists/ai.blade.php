@@ -573,7 +573,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     status.hidden=false;
     status.scrollIntoView({block:'nearest'});
     try {
-       const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),110000);
+       const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),url===urls.generate?170000:110000);
        const res=await fetch(url,{method:'POST',signal:controller.signal,headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data}).finally(()=>clearTimeout(timeout));
        const json=await res.json().catch(()=>null);
        if(!res.ok||!json) throw Error(Object.values(json?.errors||{}).flat().join(' ') || (res.status<500 && json?.message) || 'Unable to complete this step. Check your session and try again.');
@@ -591,7 +591,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
        .map(p=>(p.classList.contains('reply')?'User: ':'Assistant: ')+p.textContent).join('\n');
     data.set('recent',Array.from(recent).slice(-1200).join(''));
     for(const [key,value] of Object.entries({...draft,stage,brief,position,total,faq_count:count,topics,changes})) {
-      if(key==='faqs') value.forEach((faq,i)=>['question','answer'].forEach(k=>data.set('faqs['+i+']['+k+']',faq[k])));
+      if(key==='faqs') (Array.isArray(value)?value:[]).forEach((faq,i)=>['question','answer'].forEach(k=>data.set('faqs['+i+']['+k+']',faq?.[k]??'')));
       else data.set(key,value);
     }
     return data;
@@ -665,12 +665,25 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  async function generate(stage,changes='') {
     const result=await post(urls.generate,payload(stage,changes));
     if(result.reply)return respond(result.reply);
+    if(!completeDraft(result,count))throw Error('AI did not return a complete listing. Your previous draft is unchanged. Please retry.');
     draft=result;
+    token=null;
     el('#review').hidden=true;
     ready();
  }
+ function completeDraft(copy,expected){
+    const text=value=>typeof value==='string' && value.trim().length>0;
+    return !!copy && ['title','slug','caption','introduction','meta_title','meta_description','meta_keywords'].every(k=>text(copy[k]))
+      && Array.isArray(copy.faqs) && copy.faqs.length===Number(expected) && copy.faqs.every(f=>text(f?.question)&&text(f?.answer));
+ }
  function ready(){
     step='ready';
+    if(!completeDraft(draft,count)){
+      ask('This draft is incomplete. Regenerate it or describe what to change.',revise,'Regenerate');
+      action('Regenerate complete listing',()=>generate('finish'),true);
+      action('Change criteria',()=>openCriteria());
+      return;
+    }
     ask('Your list is ready with '+draft.faqs.length+' FAQs. Preview it or describe a change.',revise,'Revise');
     action('Preview list',preview,true);
     action('Change criteria',()=>openCriteria());
@@ -681,6 +694,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     await generate('revise',value);
  }
  async function preview(){
+    if(!completeDraft(draft,count)){ready();throw Error('Generate a complete listing before previewing.');}
     const result=await post(urls.review,payload('review'));
     token=result.token;step='preview';
     el('iframe').srcdoc=result.html;

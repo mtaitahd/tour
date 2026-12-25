@@ -64,6 +64,40 @@ class BulkAiRegressionTest extends TestCase
         $this->assertSame('/admin/tour-ai',route('admin.tour-ai.index',[],false));
     }
 
+    public function test_revision_recovers_duplicate_title_and_preserves_five_complete_faqs(): void
+    {
+        $this->actingAs(User::factory()->superAdmin()->create());
+        Setting::set('tour_ai_secret',encrypt('test-only'));
+        $faqs=collect(range(1,5))->map(fn($i)=>['question'=>'Safari planning question '.$i.'?', 'answer'=>'Useful planning answer '.$i.'.'])->all();
+        $old=['title'=>'Tanzania Northern Circuit Private Wildlife Safari Tours','slug'=>'tanzania-northern-circuit','caption'=>'Northern Circuit safari tours','introduction'=>'Explore the northern parks.','meta_title'=>'Northern Circuit trips','meta_description'=>'Compare private safari trips','meta_keywords'=>'northern circuit safari','faqs'=>$faqs];
+        ManagerList::create($old+['content_type'=>'tours','status'=>'draft','duration_days'=>3]);
+        // Include an older draft, beyond the recent title sample.
+        for($i=1;$i<=26;$i++) ManagerList::create(['title'=>'Other listing '.$i,'slug'=>'other-'.$i,'content_type'=>'tours','status'=>'published']);
+        $new=['title'=>'Private Tanzania Safaris Across the Northern Parks','slug'=>'private-tanzania-northern-parks','caption'=>'Explore Tanzania on a private safari','introduction'=>'Choose a privately guided trip through the northern parks.','meta_title'=>'Private Northern Tanzania Safari Guide','meta_description'=>'Plan a wildlife journey with private tour options.','meta_keywords'=>'private Tanzania tours, northern wildlife','faqs'=>$faqs];
+        $writer=\Mockery::mock(TourListWriter::class)->makePartial();
+        $writer->shouldReceive('packageContext')->andReturnUsing(fn($data)=>['previous'=>array_intersect_key($data,TourListWriter::FIELDS+['faqs'=>true])]);
+        $this->app->instance(TourListWriter::class,$writer);
+        Http::preventStrayRequests();
+        $response=fn($copy)=>['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode(['action'=>'generate']+$copy)]]]]];
+        $empty=array_fill_keys(array_keys(TourListWriter::FIELDS),'')+['faqs'=>[]];
+        Http::fakeSequence('https://api.openai.com/v1/responses')->push($response($empty))->push($response($old))->push($response($new));
+        $url=route('admin.tour-ai.generate');
+        $input=['stage'=>'revise','brief'=>'Tanzania Northern Circuit Private Wildlife Safari Tours','changes'=>'give me another tittle','position'=>1,'total'=>1,'faq_count'=>5,'duration_days'=>3]+$old;
+        $this->postJson($url,$input)->assertUnprocessable()->assertJsonValidationErrors('ai');
+        $this->postJson($url,$input)->assertOk()->assertJsonPath('title',$new['title'])->assertJsonPath('meta_description',$new['meta_description'])->assertJsonCount(5,'faqs');
+        Http::assertSentCount(3);
+        Http::assertSent(function($request) use($old){
+            $context=json_decode($request['input'],true);
+            return isset($context['duplicate_fields']['title'],$context['duplicate_fields']['meta_description']) && $context['duplicate_fields']['title']===$old['title'];
+        });
+        Http::assertSent(function($request){
+            $schema=$request['text']['format']['schema']['properties'];
+            return $schema['action']['enum']===['generate'] && $schema['faqs']['minItems']===5 && $schema['faqs']['maxItems']===5;
+        });
+        $this->assertSame(27,ManagerList::count());
+        $this->assertSame($old['title'],ManagerList::where('slug',$old['slug'])->value('title'));
+    }
+
     public function test_new_batch_quantity_and_idempotency(): void
     {
         $user=User::factory()->superAdmin()->create();$this->actingAs($user);
