@@ -28,10 +28,11 @@ function watchTourMatches(form) {
         timer = setTimeout(async () => {
             try {
                 pending=new AbortController();
+                const controller=pending, timeout=setTimeout(()=>controller.abort(),15000);
                 const response = await fetch(@json(route('admin.manager-lists.matches')), {
                     method:'POST', body:data, signal:pending.signal,
                     headers:{'Accept':'application/json','X-CSRF-TOKEN':@json(csrf_token())}
-                });
+                }).finally(()=>clearTimeout(timeout));
                 const result = await response.json();
                 if (current !== serial) return;
                 if (!response.ok || !Number.isInteger(result.count)) throw new Error();
@@ -48,7 +49,7 @@ function watchTourMatches(form) {
                         for (const field of form.elements) {
                             const key=field.name.replace(/\[\]$/, '');
                             if(!Object.hasOwn(suggestion.changes,key))continue;
-                            if(field.type==='checkbox')field.checked=false;
+                            if(field.type==='checkbox')field.checked=Array.isArray(suggestion.changes[key]) && suggestion.changes[key].map(String).includes(field.value);
                             else field.value=suggestion.changes[key]??'';
                             changed.push(field);
                         }
@@ -60,7 +61,10 @@ function watchTourMatches(form) {
                 if (strict) button.disabled = !result.count;
             } catch {
                 if(current===serial) expires=0;
-                if (current === serial) panel.textContent = 'Cannot check tours. Check your selections or refresh the page.';
+                if (current === serial) {
+                    panel.textContent = 'Cannot check tours. ';
+                    const retry=document.createElement('button');retry.type='button';retry.className='btn btn-sm btn-outline-primary';retry.textContent='Retry';retry.onclick=update;panel.append(retry);
+                }
             }
         }, 650);
     }

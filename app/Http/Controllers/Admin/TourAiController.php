@@ -117,6 +117,13 @@ class TourAiController extends ManagerListController
     public function save(Request $request)
     {
         $request->validate(['token'=>'required|string','status'=>'required|in:draft,published','approved'=>'accepted']);
+        $receipt = $request->session()->get('tour_ai_saved');
+        if ($receipt && $receipt['user'] === $request->user()->id && hash_equals($receipt['token'],$request->token)) {
+            abort_unless($receipt['status']===$request->status,409,'This preview has already been saved with another status.');
+            $existing=ManagerList::find($receipt['id']);
+            abort_unless($existing && $existing->status===$receipt['status'],409,'The saved listing has changed. Review it in Manager Tour Lists.');
+            return $this->savedResponse($existing);
+        }
         $review = $request->session()->get('tour_ai_review');
         abort_unless($review && $review['user'] === $request->user()->id && hash_equals($review['token'],$request->token),409,'Preview this list again.');
         $data = $review['data'];
@@ -130,7 +137,13 @@ class TourAiController extends ManagerListController
             $data['is_new'] = true;
         }
         $list = ManagerList::create($data);
+        $request->session()->put('tour_ai_saved',['token'=>$request->token,'user'=>$request->user()->id,'status'=>$list->status,'id'=>$list->id]);
         $request->session()->forget('tour_ai_review');
+        return $this->savedResponse($list);
+    }
+
+    private function savedResponse(ManagerList $list)
+    {
         return response()->json(['id'=>$list->id,'title'=>$list->title,'status'=>$list->status,'url'=>route('admin.manager-lists.preview',$list), 'bulk_url'=>route('admin.tour-bulk.show',$list)]);
     }
 }

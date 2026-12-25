@@ -58,6 +58,7 @@ body:has(#bulkStudio[open]){overflow:hidden}
   </fieldset>
  </form>
  <p id="bulkError" role="alert" class="text-danger"></p>
+ <button type="button" id="checkProgress" class="btn btn-outline-primary mb-2" hidden>Check progress</button>
  <section id="jobs" class="card p-4" hidden>
   <h2 class="h5">Publishing progress</h2>
   <progress value="0" max="1" aria-label="Processed listings"></progress>
@@ -76,42 +77,48 @@ body:has(#bulkStudio[open]){overflow:hidden}
  root.addEventListener('cancel',event=>{event.preventDefault();location.assign(el('.btn-close').href)});
  root.showModal();
  const qty=el('#quantity'), launch=el('#launch'), boxes=[...root.querySelectorAll('.point input')];
- const matches=@json($matches);let version=@json($version);const toursUrl=@json(route('admin.manager-lists.tours'));
- let timer, running=false, revision=0, batch=null, finished=false, idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+ const matches=@json($matches), hasKey=@json($config['has_key']);let version=@json($version);const toursUrl=@json(route('admin.manager-lists.tours'));
+ let timer, running=false, inFlight=false, firstStatus=true, revision=0, batch=null, finished=false, uncertainStart=false, idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  function update(){
     const n=qty.valueAsNumber, valid=qty.checkValidity(), selected=boxes.filter(b=>b.checked).length;
-    boxes.forEach(b=>b.disabled=running);
-    el('#pick').disabled=running || !boxes.length;
-    el('#pick').textContent=selected===boxes.length?'Deselect All':'Select All';
+    const locked=running || inFlight || uncertainStart;
+    qty.disabled=locked;boxes.forEach(b=>b.disabled=locked);
+    el('#clearPoints').disabled=locked;
+    el('#pick').disabled=locked || !boxes.length;
+    root.querySelectorAll('[data-command]').forEach(b=>b.disabled=inFlight);
+    el('#pick').textContent='Select up to quantity';
     el('#selection').textContent=!boxes.length?'No Starting Points available.'
       :!valid?selected+' selected. Enter a whole number from 1 to '+qty.max+'.'
       :!selected?'Select at least one Starting Point.'
       :selected+' Starting Point'+(selected===1?'':'s')+' selected. '+(matches?'All pages share the master packages.':'Fix the master criteria before publishing.');
     el('#chosen').textContent=boxes.filter(b=>b.checked).map(b=>b.value).join(' / ');
-    el('#confirm').textContent=valid && selected ? 'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.' : '';
-    launch.disabled=!matches || !valid || !selected || running;
+    el('#confirm').textContent=!hasKey?'Configure OpenAI in Site Settings first.':valid && selected ? selected>n?'Select no more Starting Points than listings.':'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.'+(n>selected?' Audiences will be reused for distinct listings.':'') : '';
+    launch.disabled=!matches || !hasKey || !valid || !selected || selected>n || locked;
     launch.textContent=valid?'Create & Publish '+n+' '+(n===1?'Listing':'Listings'):'Create & Publish';
  }
  el('#searchPoints').oninput=e=>boxes.forEach(b=>b.parentElement.hidden=!b.value.toLowerCase().includes(e.target.value.toLowerCase().trim()));
  el('#pick').onclick=()=>{
-    const all=boxes.filter(b=>!b.parentElement.hidden);
-    const select=all.some(b=>!b.checked);
-    all.forEach(b=>b.checked=select);
+    const limit=qty.valueAsNumber;
+    if(!Number.isSafeInteger(limit) || limit<1){el('#bulkError').textContent='Enter a listing quantity first.';return;}
+    let selected=boxes.filter(b=>b.checked).length;
+    for(const b of boxes.filter(b=>!b.parentElement.hidden)){if(!b.checked && selected<limit){b.checked=true;selected++}}
     update();
  };
  el('#clearPoints').onclick=()=>{boxes.forEach(b=>b.checked=false);update()};
  el('#bulkForm').oninput=update;
  el('#bulkForm').onchange=update;
  function render(result,command){
+    const initial=firstStatus && command==='status';firstStatus=false;
     const jobs=result.jobs||[], stats=result.stats||{};
-    if(!jobs.length)return;
+    if(!jobs.length){running=false;uncertainStart=false;el('#bulkForm').hidden=false;update();return;}
     el('#jobs').hidden=false;
     const rows=document.createDocumentFragment();
     for(const job of jobs){
        const tr=document.createElement('tr');
-       for(const value of [job.point,job.state,job.error||'']){
+       for(const value of [job.point,job.state,job.error||job.title||'']){
           const td=document.createElement('td');td.textContent=value;tr.append(td);
        }
+       if(job.url){const link=document.createElement('a');link.href=job.url;link.textContent=' View';link.target='_blank';link.rel='noopener';tr.lastElementChild.append(link);}
        rows.append(tr);
     }
     el('tbody').replaceChildren(rows);
@@ -119,14 +126,14 @@ body:has(#bulkStudio[open]){overflow:hidden}
     el('progress').value=stats.created+stats.failed;
     el('progress').style.accentColor=stats.failed?'#b42318':'#158554';
     el('#summary').textContent=(stats.created+' of '+stats.requested+' listings completed. ')+(stats.percentage||0)+'% · '
-      +'Created: '+stats.created+' · Remaining: '+stats.remaining+' · Failed: '+stats.failed;
+      +'Created: '+stats.created+' · Published: '+stats.published+' · Remaining: '+stats.remaining+' · Failed: '+stats.failed+(stats.cooldown?' · Waiting for OpenAI rate limit':'');
     el('[data-command="pause"]').hidden=!stats.pending;
     el('[data-command="resume"]').hidden=!stats.paused;
     el('[data-command="retry"]').hidden=!stats.failed;
     running=!!stats.remaining;
     el('#bulkForm').hidden=running || !!stats.failed;
     update();
-    if(command==='status' && stats.complete && !stats.failed){
+    if(initial && stats.complete && !stats.failed && !uncertainStart){
        batch=null;finished=false;idempotency=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);return;
     }
     if(stats.complete && !finished){
@@ -142,47 +149,54 @@ body:has(#bulkStudio[open]){overflow:hidden}
           html:'<p><strong>Total: '+stats.published+' tour listings</strong></p><p>All requested listings are now published.</p>'+html,
           icon:'success',confirmButtonText:'OK – View Tour Listings'
        }:{
-          title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
-          html:'<p>Created '+stats.created+' of '+stats.requested+' listings. '+stats.failed+' failed.</p>'+html,
-          icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
+          title:stats.published?'Some Listings Are Not Published':'Publishing Incomplete',
+          html:'<p>'+stats.published+' of '+stats.requested+' listings are published. '+stats.failed+' failed.</p>'+html,
+          icon:'warning',showCancelButton:!!stats.failed,confirmButtonText:stats.failed?'Retry failed listings':'OK - View Tour Listings',cancelButtonText:'OK - View Tour Listings'
        };
-       const show=window.Swal?.fire ? window.Swal.fire({...options,target:root,allowOutsideClick:false,allowEscapeKey:false}) : Promise.resolve({isConfirmed:ok ? (alert(options.title+'\nPublished: '+stats.published),true) : confirm(options.title+'\nRetry failed listings?')});
+       const show=window.Swal?.fire ? window.Swal.fire({...options,target:root,allowOutsideClick:false,allowEscapeKey:false}) : Promise.resolve({isConfirmed:ok || !stats.failed ? (alert(options.title+'\nPublished: '+stats.published),true) : confirm(options.title+'\nRetry failed listings?')});
        show.then(result=>{
-          if(ok || !result.isConfirmed){if(window.frameElement){window.parent.postMessage({type:'tour-bulk-complete'},location.origin)}else location.assign(toursUrl);return}
+          if(ok || !stats.failed || !result.isConfirmed){if(window.frameElement){window.parent.postMessage({type:'tour-bulk-complete'},location.origin)}else location.assign(toursUrl);return}
           finished=false;send('retry');
        });
        return;
     }
-    if(stats.pending || stats.processing) timer=setTimeout(()=>send('tick'),2500);
+    if(stats.pending || stats.processing) timer=setTimeout(()=>send('tick'),stats.cooldown?10000:2500);
  }
  async function send(command){
-    if(running && command==='start')return;
+    if(inFlight || (command==='start' && (running || uncertainStart || launch.disabled)))return;
     if(command==='retry')finished=false;
     const current=++revision;
     clearTimeout(timer);
     const data=command==='start'?new FormData(el('#bulkForm')):new FormData();
+    inFlight=true;
+    if(command==='recover')data.set('idempotency',idempotency);
     data.set('command',command);data.set('version',version);
     if(batch)data.set('batch',batch);
-    if(command==='start'){data.set('idempotency',idempotency);running=true;update();}
+    if(command==='start'){data.set('idempotency',idempotency);running=true;uncertainStart=true;}
+    update();
     if(['start','retry'].includes(command))data.set('publish','1');
-    el('#bulkError').textContent='';
+    el('#bulkError').textContent='';el('#checkProgress').hidden=true;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),110000);
     try{
        const res=await fetch(@json(route('admin.tour-bulk.process',$master)),{
-          method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data
+          method:'POST',signal:controller.signal,headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data
        });
        const result=await res.json();
        if(!res.ok)throw Error(res.status>=500?'Server error. Check the log.':Object.values(result.errors||{}).flat().join(' ')||result.message);
        if(current!==revision)return;
        batch=result.batch||batch;version=result.version||version;
+       inFlight=false;
+       if(command==='start'||command==='recover')uncertainStart=false;
        render(result,command);
     }catch(error){
        if(current===revision){
           el('#bulkError').textContent=error.message+' Check progress or retry.';
-          running=false;update();
-          if(batch && command!=='start')timer=setTimeout(()=>send('status'),3000);
+          inFlight=false;running=!!batch;update();el('#checkProgress').hidden=false;
+          if(batch && command==='tick')timer=setTimeout(()=>send('tick'),5000);
        }
-    }
+    }finally{clearTimeout(timeout);inFlight=false;update()}
  }
+ el('#checkProgress').onclick=()=>send(uncertainStart?'recover':'status');
  el('#bulkForm').onsubmit=e=>{e.preventDefault();if(!launch.disabled)send('start')};
  root.querySelectorAll('[data-command]').forEach(b=>b.onclick=()=>send(b.dataset.command));
  update();send('status');root.dataset.ready='yes';window.frameElement?.dispatchEvent(new Event('studio-ready'));

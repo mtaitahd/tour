@@ -16,12 +16,15 @@ class TourAudienceBatch
 
     public function ensureSchema(): void
     {
-        if (! Schema::hasTable(self::TABLE)) {
-            (require database_path('migrations/2026_12_24_230000_create_tour_audience_jobs.php'))->up();
-        }
-        if (! Schema::hasColumn(self::TABLE, 'batch_key') || ! Schema::hasColumn('manager_lists', 'is_new')) {
-            (require database_path('migrations/2026_12_25_000001_add_bulk_listing_fields.php'))->up();
-        }
+        if (Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE,'batch_key') && Schema::hasColumn('manager_lists','is_new')) return;
+        Cache::lock('tour-audience-schema',60)->block(10,function(){
+            if (! Schema::hasTable(self::TABLE)) {
+                (require database_path('migrations/2026_12_24_230000_create_tour_audience_jobs.php'))->up();
+            }
+            if (! Schema::hasColumn(self::TABLE, 'batch_key') || ! Schema::hasColumn('manager_lists', 'is_new')) {
+                (require database_path('migrations/2026_12_25_000001_add_bulk_listing_fields.php'))->up();
+            }
+        });
     }
 
     public function points()
@@ -38,7 +41,7 @@ class TourAudienceBatch
 
     public function isSource(ManagerList $master, string $point): bool
     {
-        return TourAudienceName::matches($master->title.' '.$master->caption, $point);
+        return TourAudienceName::isAudienceContext($master->title.' '.$master->caption, $point);
     }
 
     public function config(ManagerList $master): array
@@ -55,7 +58,7 @@ class TourAudienceBatch
             'title' => $master->title,
             'status' => $master->status,
             'version' => $this->version($master),
-            'points' => $this->points()->reject(fn ($point) => $this->isSource($master, $point))->values()->all(),
+            'points' => $this->points()->reject(fn ($point) => $this->isSource($master, $point))->unique(fn ($point)=>TourAudienceName::canonical($point))->values()->all(),
             'matches' => $count,
             'examples' => $examples,
             'suggestions' => $suggestions,
@@ -80,15 +83,29 @@ class TourAudienceBatch
         foreach ((clone $legacy)->distinct()->pluck('version') as $version) {
             (clone $legacy)->where('version', $version)->update(['batch_key'=>hash('sha256', 'legacy|'.$masterId.'|'.$userId.'|'.$version)]);
         }
-        return $this->jobs($masterId)->where('user_id', $userId)->whereNotNull('batch_key')
+        return $this->activeBatch($masterId,$userId) ?? $this->jobs($masterId)->where('user_id', $userId)->whereNotNull('batch_key')
             ->orderByDesc('id')->value('batch_key');
+    }
+
+    public function activeBatch(int $masterId, int $userId): ?string
+    {
+        return $this->jobs($masterId)->where('user_id',$userId)->whereNotNull('batch_key')
+            ->whereIn('state',['pending','processing','paused'])->orderByDesc('id')->value('batch_key');
+    }
+
+    public function batchKey(int $masterId,int $userId,string $version,string $idempotency): string
+    {
+        return hash('sha256',$idempotency.'|'.$masterId.'|'.$userId.'|'.$version);
     }
 
     public function enqueue(ManagerList $master, User $user, int $quantity, array $points, string $version, ?string $idempotency = null): string
     {
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) $this->fail('Choose between 1 and '.self::MAX_QUANTITY.' listings.');
         if (! $points) $this->fail('Select at least one Starting Point.');
-        $batchKey = hash('sha256', ($idempotency ?: Str::random(40)).'|'.$master->id.'|'.$user->id.'|'.$version);
+        $points=array_values($points);
+        if (count($points) > $quantity) $this->fail('Select no more Starting Points than listings.');
+        if (count(array_unique(array_map(TourAudienceName::canonical(...),$points)))!==count($points)) $this->fail('Some selected Starting Points refer to the same country. Choose one name for each audience.');
+        $batchKey = $this->batchKey($master->id,$user->id,$version,$idempotency ?: Str::random(40));
         if (! Setting::get('tour_ai_secret')) $this->fail('Configure OpenAI in Site Settings first.');
         $this->ensureSchema();
         DB::transaction(function () use ($master,$user,$points,$version,$quantity,$batchKey) {
@@ -100,7 +117,13 @@ class TourAudienceBatch
                     $this->fail('Starting Points changed. Reload the list.');
                 }
             }
-            if ($this->jobs($locked->id, $batchKey)->where('user_id', $user->id)->exists()) return;
+            $existing = $this->jobs($locked->id, $batchKey)->where('user_id', $user->id)->orderBy('id')->pluck('point')->all();
+            $requestedPoints = array_map(fn ($i)=>$points[$i % count($points)], range(0,$quantity-1));
+            if ($existing) {
+                if ($existing !== $requestedPoints) $this->fail('This request already started with different selections. Resume the existing batch.');
+                return;
+            }
+            if ($this->activeBatch($locked->id,$user->id)) $this->fail('A batch for this master is still active. Resume it before starting another.');
             $rows = [];
             $seen = [];
             for ($i = 0; $i < $quantity; $i++) {
@@ -136,8 +159,8 @@ class TourAudienceBatch
                 ->when($masterId,fn($q)=>$q->where('master_id',$masterId))
                 ->when($owner,fn($q)=>$q->where('user_id',$owner))
                 ->when($batchKey,fn($q)=>$q->where('batch_key',$batchKey))
-                ->orderBy('id')->first();
-            if (!$job || Cache::has('tour-writer:'.$job->user_id.':busy')) return false;
+                ->orderBy('id')->cursor()->first(fn ($candidate)=>!Cache::has('tour-writer:'.$candidate->user_id.':busy') && !Cache::has('tour-writer:'.$candidate->user_id.':pause'));
+            if (!$job) return false;
             $row=DB::table(self::TABLE)->where('id',$job->id);
             if (!(clone $row)->where('state','pending')->update(['state'=>'processing','updated_at'=>now()])) return false;
             try {
@@ -152,6 +175,7 @@ class TourAudienceBatch
                     $this->checkMaster($source,$job->version);
                     if ((clone $row)->lockForUpdate()->value('state')!=='processing') return;
                     foreach (array_keys(TourListWriter::FIELDS) as $field) {
+                        if ($field==='slug') continue; // A unique title can safely use a suffixed slug.
                         if (ManagerList::where($field,$copy[$field])->exists()) $this->fail("Duplicate $field. Retry this listing.");
                     }
                     $copy['slug'] = $this->uniqueSlug($copy['slug'] ?: $copy['title']);
@@ -167,15 +191,21 @@ class TourAudienceBatch
             } catch (\Throwable $e) {
                 $error=$e instanceof ValidationException ? collect($e->errors())->flatten()->first() : 'Processing failed. Check the server log.';
                 if (!$e instanceof ValidationException) report($e);
-                $row->where('state','processing')->update(['state'=>'failed','error'=>Str::limit($error,230),'updated_at'=>now()]);
+                // A provider cooldown is temporary. Keep the current job queued instead of
+                // marking every remaining listing failed while the same limit is active.
+                $cooldown = Cache::has('tour-writer:'.$job->user_id.':pause');
+                $row->where('state','processing')->update(['state'=>$cooldown?'pending':'failed','error'=>Str::limit($error,230),'updated_at'=>now()]);
+                if (in_array($error,['OpenAI billing quota exhausted. Check billing before resuming.','Check the OpenAI key and model access.','Ask an administrator to set the OpenAI key in Site Settings.','Re-enter the OpenAI key in Site Settings.'],true)) {
+                    $this->jobs($job->master_id,$job->batch_key)->where('user_id',$job->user_id)->where('state','pending')->update(['state'=>'paused','error'=>'Resolve the OpenAI configuration or billing problem before resuming.','updated_at'=>now()]);
+                }
             }
             return true;
         });
     }
 
-    public function summary(ManagerList $master, int $userId, ?string $batchKey = null): array
+    public function summary(ManagerList $master, int $userId, ?string $batchKey = null, bool $fallback = true): array
     {
-        $batchKey = $batchKey ?: $this->latestBatch($master->id, $userId);
+        if ($fallback) $batchKey = $batchKey ?: $this->latestBatch($master->id, $userId);
         $jobs = $batchKey ? $this->jobs($master->id, $batchKey)->where('user_id', $userId)->orderBy('id')->get() : collect();
         $counts = ['published'=>0, 'pending'=>0, 'processing'=>0, 'paused'=>0, 'failed'=>0];
         foreach ($jobs as $job) {
@@ -186,15 +216,16 @@ class TourAudienceBatch
         $remaining = $counts['pending'] + $counts['processing'] + $counts['paused'];
         $percentage = $requested ? (int) round(($created + $counts['failed']) * 100 / $requested) : 0;
         $published = ManagerList::whereIn('id', $jobs->where('state','published')->pluck('listing_id')->filter()->all())
-            ->get(['id','title','slug'])->keyBy('id');
+            ->get(['id','title','slug','status'])->keyBy('id');
+        $live = $published->where('status','published');
         $items = $jobs->map(fn ($job) => [
             'point' => $job->point,
-            'state' => $job->state,
-            'error' => $job->error,
+            'state' => $job->state==='published' && !isset($live[$job->listing_id]) ? 'unavailable' : $job->state,
+            'error' => $job->state==='published' && !isset($live[$job->listing_id]) ? 'Listing was removed or is no longer published.' : $job->error,
             'listing_id' => $job->listing_id,
             'title' => $job->listing_id ? ($published[$job->listing_id]->title ?? null) : null,
-            'url' => $job->listing_id && isset($published[$job->listing_id])
-                ? route('manager-lists.show', $published[$job->listing_id]->slug) : null,
+            'url' => $job->listing_id && isset($live[$job->listing_id])
+                ? route('manager-lists.show', $live[$job->listing_id]->slug) : null,
         ])->values()->all();
         return [
             'batch' => $batchKey,
@@ -202,7 +233,9 @@ class TourAudienceBatch
             'stats' => [
                 'requested' => $requested,
                 'created' => $created,
-                'published' => $created,
+                'published' => $live->count(),
+                'unavailable' => $created - $live->count(),
+                'cooldown' => Cache::has('tour-writer:'.$userId.':pause'),
                 'failed' => $counts['failed'],
                 'remaining' => $remaining,
                 'pending' => $counts['pending'],
@@ -222,7 +255,8 @@ class TourAudienceBatch
         $context=$this->writer->packageContext($data);
         $count=count($data['faqs']);
         $context['previous']['introduction']=Str::limit(strip_tags((string)$master->introduction),6000);
-        $context['avoid_titles']=ManagerList::where('status','published')->latest('id')->limit(25)->pluck('title')->all();
+        $context['avoid_titles']=ManagerList::where('status','published')->latest('id')->limit(50)->pluck('title')->all();
+        if ($job->error) $context['previous_error'] = $job->error;
         $context['audience_aliases']=TourAudienceName::aliases($job->point);
         $context['slot']=(int)DB::table(self::TABLE)->where('batch_key',$job->batch_key)->where('id','<=',$job->id)->count();
         $result=$this->writer->write($context+[

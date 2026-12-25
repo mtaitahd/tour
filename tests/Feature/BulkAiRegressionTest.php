@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\{ManagerList, Setting, User};
 use App\Services\{TourAudienceBatch, TourAudienceName, TourListWriter};
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\{DB, Schema};
+use Illuminate\Support\Facades\{Cache, DB, Http, Schema};
 use Tests\TestCase;
 
 /** Isolated regression checks; intentionally no application/database reset. */
@@ -32,6 +32,13 @@ class BulkAiRegressionTest extends TestCase
         $this->assertFalse(TourAudienceName::matches('Contact us for a safari','USA'));
         $this->assertFalse(TourAudienceName::matches('Canadian safari','USA'));
         $this->assertFalse(TourAudienceName::matches('Nigerian safari','Niger'));
+        $this->assertFalse(TourAudienceName::matches('South Sudan safari','Sudan'));
+        $this->assertFalse(TourAudienceName::matches('Papua New Guinea travellers','Guinea'));
+        $this->assertFalse(TourAudienceName::matches('Contact us','us'));
+        $this->assertSame(TourAudienceName::canonical('United States'),TourAudienceName::canonical('USA'));
+        $this->assertFalse(TourAudienceName::isAudienceContext('Tanzania Northern Circuit Private Wildlife Safari Tours','Tanzania'));
+        $this->assertTrue(TourAudienceName::isAudienceContext('Safari for travellers from Moshi','Moshi'));
+        $this->assertTrue(TourAudienceName::isAudienceContext('Canadian travellers choose Tanzania','Canada'));
     }
 
     public function test_picker_editor_and_master_approval_routes(): void
@@ -47,6 +54,8 @@ class BulkAiRegressionTest extends TestCase
         $master=ManagerList::findOrFail($saved->json('id'));
         $this->assertTrue($master->is_new);
         $this->assertSame('published',$master->status);
+        $this->postJson(route('admin.tour-ai.save'),['token'=>'approved-token','status'=>'published','approved'=>1])->assertOk()->assertJsonPath('id',$master->id);
+        $this->assertSame(1,ManagerList::count());
         $this->getJson(route('admin.tour-bulk.config',$master))->assertOk()->assertJsonPath('matches',1)->assertJsonPath('points.0','Canada');
         $this->getJson(route('admin.manager-lists.tours',['masters'=>1,'q'=>'Approved']))->assertOk()->assertJsonPath('items.0.title','Approved master');
         $request=\Illuminate\Http\Request::create('http://localhost/tour/admin/manager-lists/tours','GET',[],[],[],['SCRIPT_NAME'=>'/tour/index.php','SCRIPT_FILENAME'=>'C:/xampp/htdocs/tour/index.php']);
@@ -72,11 +81,28 @@ class BulkAiRegressionTest extends TestCase
         $batchService=app(TourAudienceBatch::class);$batchService->ensureSchema();$master->refresh();
         $url=route('admin.tour-bulk.process',$master);
         $input=['command'=>'start','version'=>$batchService->version($master),'quantity'=>5,'points'=>['Canada','USA'],'idempotency'=>'new-batch','publish'=>1];
+        $this->postJson($url,array_replace($input,['quantity'=>1]))->assertUnprocessable();
+        $this->assertSame(0,DB::table('tour_audience_jobs')->count());
         $result=$this->postJson($url,$input)->assertOk()->assertJsonPath('stats.requested',5)->assertJsonCount(5,'jobs');
         $this->postJson($url,$input)->assertOk()->assertJsonPath('batch',$result->json('batch'))->assertJsonCount(5,'jobs');
         $this->assertSame(5,DB::table('tour_audience_jobs')->count());
         $this->assertSame(1,ManagerList::count());
         $batch=$result->json('batch');
+        $recover=['command'=>'recover','idempotency'=>'new-batch','version'=>$input['version']];
+        $this->postJson($url,$recover)->assertOk()->assertJsonPath('batch',$batch)->assertJsonPath('stats.requested',5);
+        $this->postJson($url,array_replace($recover,['idempotency'=>'never-started']))->assertOk()->assertJsonPath('batch',null)->assertJsonPath('stats.requested',0);
+        $this->postJson($url,array_replace($input,['quantity'=>4]))->assertUnprocessable();
+        $this->postJson($url,array_replace($input,['idempotency'=>'duplicate-active']))->assertUnprocessable();
+        $this->getJson(route('admin.tour-bulk.config',$master))->assertOk()->assertJsonPath('active_batch',$batch);
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $this->postJson($url,['command'=>'status','batch'=>$batch])->assertNotFound();
+        $this->actingAs($user);
+        $this->postJson($url,['command'=>'pause','batch'=>$batch])->assertOk()->assertJsonPath('stats.paused',5);
+        $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk()->assertJsonPath('stats.paused',5);
+        $this->postJson($url,['command'=>'resume','batch'=>$batch])->assertOk()->assertJsonPath('stats.pending',5);
+        Cache::put('tour-writer:'.$user->id.':pause',true,60);
+        $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk()->assertJsonPath('stats.cooldown',true)->assertJsonPath('stats.pending',5)->assertJsonPath('stats.failed',0);
+        Cache::forget('tour-writer:'.$user->id.':pause');
         for($i=0;$i<5;$i++) $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk();
         $this->postJson($url,['command'=>'status','batch'=>$batch])->assertOk()->assertJsonPath('stats.requested',5)->assertJsonPath('stats.created',5)->assertJsonPath('stats.published',5)->assertJsonPath('stats.failed',0)->assertJsonPath('stats.complete',true);
         $this->assertSame(5,ManagerList::where('status','published')->where('is_new',true)->count());
@@ -86,6 +112,23 @@ class BulkAiRegressionTest extends TestCase
         $this->assertCount(6,$rows);
         $this->assertSame($master->id,$rows[5]->id);
         foreach(array_slice($rows,0,5) as $row){$this->assertTrue($row->is_new);$this->assertSame('published',$row->status);}
+        $rows[0]->update(['status'=>'draft']);
+        $this->postJson($url,['command'=>'status','batch'=>$batch])->assertOk()->assertJsonPath('stats.created',5)->assertJsonPath('stats.published',4)->assertJsonPath('stats.unavailable',1)->assertJsonPath('stats.failed',0);
+    }
+
+    public function test_writer_response_and_quota_are_handled_without_real_api(): void
+    {
+        Http::preventStrayRequests();
+        Setting::set('tour_ai_secret',encrypt('test-only'));
+        $writer=app(TourListWriter::class);
+        $data=['action'=>'generate','title'=>'Canadian safari','slug'=>'canadian-safari','caption'=>'Canada safari','introduction'=>'Tours for Canadians','meta_title'=>'Canada safari guide','meta_description'=>'Travel from Canada','meta_keywords'=>'Canada safaris','faqs'=>[]];
+        Http::fakeSequence('https://api.openai.com/v1/responses')->push(['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'other'],['type'=>'output_text','text'=>json_encode($data)]]]]])->push(['error'=>['code'=>'insufficient_quota']],429);
+        $context=['stage'=>'audience','faq_count'=>0,'audience'=>'Canada'];
+        $this->assertSame($data,$writer->write($context,true,1));
+        try{$writer->write($context,true,1);$this->fail('Quota should fail.');}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('billing quota',$e->errors()['ai'][0]);}
+        $this->assertFalse(Cache::has('tour-writer:1:pause'));
+        Http::assertSentCount(2);
     }
 
     public function test_legacy_failed_jobs_are_recovered_and_only_four_retried(): void

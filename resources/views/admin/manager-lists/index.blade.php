@@ -197,21 +197,29 @@
 document.addEventListener('DOMContentLoaded', function () {
     @include('admin.manager-lists.match-check')
     const modalElement = document.getElementById('manager-list-modal');
-    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    // Leave the original Add/Edit links functional when modal assets fail to load.
+    if (!modalElement || !window.bootstrap?.Modal) return;
+    const modal = window.bootstrap.Modal.getOrCreateInstance(modalElement);
     const modalBody = modalElement.querySelector('.modal-body');
     const modalTitle = document.getElementById('manager-list-modal-title');
+    let formRequest;
 
     document.addEventListener('click', async function (event) {
         const trigger = event.target.closest('[data-manager-list-modal-url]');
-        if (!trigger) return;
+        if (!trigger || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
+        formRequest?.abort();
+        const controller = new AbortController();
+        formRequest = controller;
+        const timeout = setTimeout(() => controller.abort(), 15000);
         modalTitle.textContent = trigger.dataset.modalTitle || 'Manage Listing';
         modalBody.innerHTML = '<div class="text-center py-5"><span class="spinner-border text-primary" role="status"></span><div class="mt-2">Loading form…</div></div>';
         modal.show();
         try {
-            const response = await fetch(trigger.dataset.managerListModalUrl, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            const response = await fetch(trigger.dataset.managerListModalUrl, {signal: controller.signal, cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}});
             if (!response.ok) throw new Error('Could not load the form. Please try again.');
             const documentFragment = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (formRequest !== controller) return;
             const form = documentFragment.querySelector('#manager-list-form');
             if (!form) throw new Error('The listing form was not found.');
             modalBody.replaceChildren(form);
@@ -225,7 +233,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 }, @include('admin.partials.tinymce-notepad')));
             }
         } catch (error) {
-            modalBody.innerHTML = '<div class="alert alert-danger mb-0">' + error.message + '</div>';
+            if (formRequest !== controller) return;
+            const alert = document.createElement('div');
+            alert.className = 'alert alert-danger mb-0';
+            alert.textContent = error.name === 'AbortError' ? 'The form took too long to load. ' : error.message + ' ';
+            const direct = document.createElement('a');
+            direct.href = trigger.href;
+            direct.textContent = 'Open form directly';
+            alert.append(direct);
+            modalBody.replaceChildren(alert);
+        } finally {
+            clearTimeout(timeout);
         }
     });
 
@@ -282,6 +300,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     modalElement.addEventListener('hidden.bs.modal', function () {
+        formRequest?.abort();
+        formRequest = null;
         if (window.tinymce) tinymce.remove('#manager-list-modal .tinymce-editor');
         modalBody.innerHTML = '';
     });

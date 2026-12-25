@@ -180,6 +180,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         <div id="bulkChosen" class="small text-muted my-2" style="overflow-wrap:anywhere"></div>
         <div id="bulkConfirm" class="small fw-semibold my-2" role="status" aria-live="polite"></div>
         <div id="bulkError" class="text-danger small my-2" role="alert"></div>
+        <div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-outline-secondary btn-sm" id="bulkPause" hidden>Pause</button><button type="button" class="btn btn-outline-primary btn-sm" id="bulkResume" hidden>Resume</button><button type="button" class="btn btn-outline-primary btn-sm" id="bulkRetry" hidden>Retry failed</button><button type="button" class="btn btn-outline-primary btn-sm" id="bulkRefresh" hidden>Check progress</button></div>
         <div id="bulkProgress" hidden class="my-3" role="status" aria-live="polite">
           <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span id="bulkProgressTitle">Creating and publishing listings...</span>
           <div id="bulkProgressLine" class="fw-semibold my-1"></div>
@@ -235,7 +236,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     if(refreshMatches)return;
     if(!loadingCriteria){
        loadingCriteria=(async()=>{
-          const res=await fetch(@json(route('admin.tour-ai.index',['criteria'=>1])),{headers:{'X-Requested-With':'XMLHttpRequest'}});
+          const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),15000);
+          const res=await fetch(@json(route('admin.tour-ai.index',['criteria'=>1])),{signal:controller.signal,cache:'no-store',headers:{'X-Requested-With':'XMLHttpRequest'}}).finally(()=>clearTimeout(timeout));
           const html=await res.text();
           if(!res.ok || !html.includes('data-tour-matches'))throw Error('Unable to load criteria. Check your session and try again.');
           el('#criteriaFields').innerHTML=html;
@@ -306,7 +308,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
  }
  el('#toggleChats').onclick=()=>showChats(true);
  el('#hideChats').onclick=()=>showChats(false);
- function batchActive(){return bulk.running || (!!bulk.batch && !bulk.done)}
+ function batchActive(){return bulk.running || bulk.uncertain || (!!bulk.batch && !bulk.done)}
  function renderChats(){
     list.replaceChildren();
     if(!records.length) list.textContent='No chats yet';
@@ -338,7 +340,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     const title=(draft.title || brief || (total? 'Tour lists · '+total:'New tour list')).slice(0,100);
      const state={id:active,title,time:Date.now(),step,total,position,brief,draft,count,topics,links:[...links],
         input:box.value,criteria:refreshMatches?[...new FormData(filters)]:savedCriteria,
-        bulk:bulk.master?{master:bulk.master,idempotency:bulk.idempotency,batch:bulk.batch,done:bulk.done,
+        bulk:bulk.master?{master:bulk.master,idempotency:bulk.idempotency,batch:bulk.batch,done:bulk.done,uncertain:!!bulk.uncertain,requestVersion:bulk.requestVersion,
             quantity:el('#bulkQuantity').value,points:bulkBoxes().filter(b=>b.checked).map(b=>b.value)}:null,
         messages:Array.from(chat.children,p=>[p.textContent,p.classList.contains('reply')])};
     const redraw=records[0]?.id!==active || records[0]?.title!==title || records[0]?.step!==step;
@@ -571,7 +573,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
     status.hidden=false;
     status.scrollIntoView({block:'nearest'});
     try {
-       const res=await fetch(url,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data});
+       const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),110000);
+       const res=await fetch(url,{method:'POST',signal:controller.signal,headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:data}).finally(()=>clearTimeout(timeout));
        const json=await res.json().catch(()=>null);
        if(!res.ok||!json) throw Error(Object.values(json?.errors||{}).flat().join(' ') || (res.status<500 && json?.message) || 'Unable to complete this step. Check your session and try again.');
        return json;
@@ -739,7 +742,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      if(!restoring)beep();
   }
   function enableBulkInputs(){
-     const running=bulk.running || !!bulk.batch;
+     const running=bulk.running || !!bulk.batch || !!bulk.uncertain;
      el('#bulkQuantity').disabled=running || bulk.done || !bulk.config;
      bulkBoxes().forEach(b=>b.disabled=running || bulk.done);
      el('#bulkSelectAll').disabled=running || bulk.done || !bulkBoxes().length;
@@ -754,10 +757,10 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      const boxes=bulkBoxes(), selected=boxes.filter(b=>b.checked).length;
      el('#bulkSelectedCount').textContent=selected+' selected';
      el('#bulkChosen').textContent=boxes.filter(b=>b.checked).map(b=>b.value).join(' / ');
-     el('#bulkSelectAll').textContent=selected===boxes.length?'Deselect All':'Select All';
-     const ready=valid && !bulk.batch && selected>0 && cfg.matches>0 && cfg.has_key && !bulk.running && !bulk.done;
+     el('#bulkSelectAll').textContent='Select up to quantity';
+     const ready=valid && !bulk.uncertain && !bulk.batch && selected>0 && selected<=n && cfg.matches>0 && cfg.has_key && !bulk.running && !bulk.done;
      el('#bulkConfirm').textContent=valid && selected
-        ? 'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.'
+        ? selected>n?'Choose at most '+n+' Starting Points so none are silently omitted.':'Ready to create and publish '+n+' '+(n===1?'listing':'listings')+' using '+selected+' Starting Point'+(selected===1?'':'s')+'.'+(n>selected?' Audiences will be reused for distinct listings.':'')
         : '';
      const launch=el('#bulkLaunch');
      launch.disabled=!ready;
@@ -769,20 +772,24 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      const requested=stats.requested||0, created=stats.created||0, failed=stats.failed||0;
      const remaining=stats.remaining||0, published=stats.published||0, pct=stats.percentage||0;
      el('#bulkProgress').hidden=false;
-     el('#bulkProgressTitle').textContent=stats.complete?'Creation finished':'Creating and publishing listings...';
+     el('#bulkProgressTitle').textContent=stats.complete?'Creation finished':stats.cooldown?'Waiting for OpenAI rate limit to clear':stats.paused && !stats.pending && !stats.processing?'Batch paused':'Creating and publishing listings...';
+     el('#bulkPause').hidden=!stats.pending;
+     el('#bulkResume').hidden=!stats.paused;
+     el('#bulkRetry').hidden=!stats.failed;
+     el('#bulkRefresh').hidden=!!stats.complete;
      el('#bulkProgressLine').textContent=created+' of '+requested+' listings completed.';
      el('#bulkProgressBar').style.width=pct+'%';
      el('#bulkProgressBar').style.background=failed?'#b42318':'#16a34a';
      el('#bulkProgressCounts').textContent='Total: '+requested+' · Created: '+created+' · Published: '+published+' · Remaining: '+remaining+' · Failed: '+failed+' · '+pct+'%';
      const list=el('#bulkCreatedList');
      list.replaceChildren();
-     for(const job of (jobs||[]).filter(j=>j.state==='published' || j.state==='failed')){
+     for(const job of (jobs||[]).filter(j=>['published','failed','paused','unavailable'].includes(j.state))){
         const row=document.createElement('div');
         if(job.url){
            const a=document.createElement('a');
            a.href=job.url;a.target='_blank';a.rel='noopener';a.className='d-block';a.textContent=job.title;
            row.append(a);
-        }else row.textContent=job.title || (job.point+': '+(job.error||job.state));
+        }else row.textContent=(job.title||job.point)+': '+(job.error||job.state);
         list.append(row);
      }
      updateBulk();
@@ -809,36 +816,40 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         html:'<p><strong>Total: '+stats.published+' tour listings</strong></p><p>All requested listings are now published.</p>'+rows,
         icon:'success',confirmButtonText:'OK – View Tour Listings'
      }:{
-        title:stats.created?'Some Listings Could Not Be Created':'Creation Failed',
-        html:'<p>'+stats.created+' of '+stats.requested+' listings were created and published. '+stats.failed+' failed.</p>'+rows,
-        icon:'warning',showCancelButton:true,confirmButtonText:'Retry failed listings',cancelButtonText:'OK – View Tour Listings'
+        title:stats.published?'Some Listings Are Not Published':'Publishing Incomplete',
+        html:'<p>'+stats.published+' of '+stats.requested+' listings are published. '+stats.failed+' failed.</p>'+rows,
+        icon:'warning',showCancelButton:!!stats.failed,confirmButtonText:stats.failed?'Retry failed listings':'OK - View Tour Listings',cancelButtonText:'OK - View Tour Listings'
      };
      bulkSwal({...options,allowOutsideClick:false,allowEscapeKey:false}).then(result=>{
-        if(ok || !result?.isConfirmed){leaveBulk();return}
+        if(ok || !stats.failed || !result?.isConfirmed){leaveBulk();return}
         retryBulk();
      });
   }
   async function bulkPost(data){
-     const res=await fetch(masterUrl(urls.bulkProcess,bulk.master.id),{
-        method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':urls.csrf},body:data
-     });
+     const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),110000);
+     let res;
+     try{res=await fetch(masterUrl(urls.bulkProcess,bulk.master.id),{
+        method:'POST',signal:controller.signal,headers:{Accept:'application/json','X-CSRF-TOKEN':urls.csrf},body:data
+     })}finally{clearTimeout(timeout)}
      const json=await res.json().catch(()=>null);
-     if(!res.ok || !json)throw Error(res.status===429?'Too many requests. Wait a moment and retry.'
+     if(!res.ok || !json){const error=Error(res.status===429?'Too many requests. Wait a moment and retry.'
         :res.status>=500?'Server error. Check the log and retry.'
-        :Object.values(json?.errors||{}).flat().join(' ') || json?.message || 'Bulk creation failed. Retry.');
+        :Object.values(json?.errors||{}).flat().join(' ') || json?.message || 'Bulk creation failed. Retry.');error.status=res.status;throw error;}
      return json;
   }
   async function startBulk(){
-     if(bulk.running || bulk.done || bulk.batch || !bulk.config)return;
+     if(bulk.running || bulk.done || bulk.batch || bulk.uncertain || !bulk.config)return;
      const cfg=bulk.config, qty=el('#bulkQuantity'), n=qty.valueAsNumber;
      if(!Number.isSafeInteger(n) || n<1 || n>cfg.max_quantity){
         el('#bulkError').textContent='Enter a whole number from 1 to '+cfg.max_quantity+'.';return;
      }
      const points=bulkBoxes().filter(b=>b.checked).map(b=>b.value);
      if(!points.length){el('#bulkError').textContent='Select at least one Starting Point.';return}
+     if(points.length>n){el('#bulkError').textContent='Select no more Starting Points than listings.';return}
      if(!cfg.matches){el('#bulkError').textContent='No matching tour packages. Adjust the master criteria first.';return}
      if(!cfg.has_key){el('#bulkError').textContent='OpenAI credentials are missing. Configure them in Site Settings.';return}
-     bulk.running=true;bulk.done=false;bulk.batch=null;
+     bulk.running=true;bulk.done=false;bulk.batch=null;bulk.uncertain=true;bulk.requestVersion=bulk.version;
+     remember();
      el('#bulkError').textContent='';
      renderBulkStats({requested:n,created:0,published:0,failed:0,remaining:n,percentage:0,complete:false},[]);
      try{
@@ -847,39 +858,46 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         data.set('publish','1');data.set('idempotency',bulk.idempotency);
         points.forEach(p=>data.append('points[]',p));
         const result=await bulkPost(data);
-        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;
+        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;bulk.uncertain=false;
         renderBulkStats(result.stats,result.jobs);
         remember();
         if(result.stats.complete){finishBulk(result.stats);return}
         bulk.running=false;updateBulk();pollBulk();
      }catch(e){
         bulk.running=false;updateBulk();
-        el('#bulkError').textContent=e.message;
+        el('#bulkError').textContent=e.message+' Check progress before starting again.';
+        el('#bulkRefresh').hidden=false;
      }
   }
   async function pollBulk(resuming=false){
-     if(bulk.running && !resuming)return;
-     bulk.running=true;updateBulk();
+     if(bulk.running)return;
+     clearTimeout(bulk.timer);bulk.running=true;updateBulk();
      try{
         const data=new FormData();
-        data.set('command',resuming?'status':'tick');
-        data.set('version',bulk.version);
+        data.set('command',!bulk.batch?'recover':resuming?'status':'tick');
+        data.set('version',!bulk.batch?(bulk.requestVersion||bulk.version):bulk.version);
+        if(!bulk.batch)data.set('idempotency',bulk.idempotency);
         if(bulk.batch)data.set('batch',bulk.batch);
         const result=await bulkPost(data);
-        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;
+        bulk.batch=result.batch||bulk.batch;bulk.version=result.version||bulk.version;bulk.uncertain=false;
+        if(!result.stats.requested){bulk.running=false;bulk.batch=null;bulk.done=false;el('#bulkError').textContent='No batch was created. You can safely select and publish again.';el('#bulkProgress').hidden=true;el('#bulkRefresh').hidden=true;updateBulk();remember();return;}
+        el('#bulkError').textContent='';
         renderBulkStats(result.stats,result.jobs);
         if(result.stats.complete){finishBulk(result.stats);return}
         bulk.running=false;updateBulk();remember();
-        if(result.stats.paused && !result.stats.pending && !result.stats.processing){el('#bulkError').textContent='Batch paused. Open this master in Manager Tour Lists to resume.';return;}
-        bulk.timer=setTimeout(()=>pollBulk(),1200);
+        if(result.stats.paused && !result.stats.pending && !result.stats.processing){el('#bulkError').textContent='Batch paused. Resolve any error, then click Resume.';return;}
+        bulk.timer=setTimeout(()=>pollBulk(),result.stats.cooldown?10000:2500);
      }catch(e){
         bulk.running=false;updateBulk();
-        el('#bulkError').textContent=e.message+' Retrying...';
-        bulk.timer=setTimeout(()=>pollBulk(),3000);
+        el('#bulkRefresh').hidden=false;
+        if([401,403,404,419,422].includes(e.status)){el('#bulkError').textContent=e.message+' Open the editor again or check progress.';return;}
+        el('#bulkError').textContent=e.message+' Checking progress again...';
+        bulk.timer=setTimeout(()=>pollBulk(true),5000);
      }
   }
   async function retryBulk(){
-     bulk.running=true;bulk.done=false;
+     if(bulk.running || !bulk.batch)return;
+     clearTimeout(bulk.timer);bulk.running=true;bulk.done=false;
      el('#bulkProgress').hidden=false;updateBulk();
      try{
         const data=new FormData();
@@ -976,12 +994,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      bulk={master:{id:result.id,title:result.title,status:result.status},version:result.version||'',
         config:null,batch:saved.batch||null,
         idempotency:saved.idempotency||(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),
-        running:false,timer:null,done:!!saved.done};
+        running:false,timer:null,done:!!saved.done,uncertain:!!saved.uncertain,requestVersion:saved.requestVersion};
      step='done';
      showBulkPanel('Number of Listings to Create');
      el('#bulkMaster').textContent='Master: '+result.title;
      el('#bulkLaunch').disabled=true;
      el('#bulkError').textContent='';
+     for(const id of ['bulkPause','bulkResume','bulkRetry','bulkRefresh'])el('#'+id).hidden=true;
      el('#bulkMatches').textContent='Loading quantity and Starting Points...';
      el('#bulkPoints').replaceChildren();
      el('#bulkProgress').hidden=true;
@@ -993,8 +1012,9 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         const cfg=await res.json();
         if(!res.ok)throw Error(cfg.message||'Unable to load Starting Points.');
         if(bulk!==current)return;
+        if(cfg.active_batch){bulk.batch=cfg.active_batch;bulk.done=false;}
         renderBulkConfig(cfg,saved);
-        if(saved.batch)pollBulk(true);
+        if(bulk.batch || bulk.uncertain)pollBulk(true);
      }catch(e){
         if(bulk!==current)return;
         el('#bulkMatches').textContent='';
@@ -1005,14 +1025,30 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
   el('#bulkQuantity').oninput=()=>{el('#bulkError').textContent='';updateBulk();remember()};
   el('#bulkPoints').onchange=()=>{el('#bulkError').textContent='';updateBulk();remember()};
   el('#bulkSelectAll').onclick=()=>{
-     const all=bulkVisibleBoxes(), select=all.some(b=>!b.checked);
-     all.forEach(b=>b.checked=select);updateBulk();remember();
+     const all=bulkVisibleBoxes(), limit=el('#bulkQuantity').valueAsNumber;
+     if(!Number.isSafeInteger(limit) || limit<1){el('#bulkError').textContent='Enter a listing quantity first.';return;}
+     let selected=bulkBoxes().filter(b=>b.checked).length;
+     for(const b of all){if(!b.checked && selected<limit){b.checked=true;selected++}}
+     updateBulk();remember();
   };
   el('#bulkDeselectAll').onclick=()=>{bulkBoxes().forEach(b=>b.checked=false);updateBulk();remember()};
   el('#bulkPointSearch').oninput=e=>{
      const term=e.target.value.toLowerCase().trim();
      bulkBoxes().forEach(b=>b.parentElement.hidden=!b.value.toLowerCase().includes(term));
   };
+  async function changeBulkState(command){
+     if(bulk.running || !bulk.batch)return;
+     clearTimeout(bulk.timer);bulk.running=true;updateBulk();
+     try{
+        const data=new FormData();data.set('command',command);data.set('batch',bulk.batch);
+        const result=await bulkPost(data);renderBulkStats(result.stats,result.jobs);
+        bulk.running=false;remember();pollBulk(true);
+     }catch(e){bulk.running=false;el('#bulkError').textContent=e.message;el('#bulkRefresh').hidden=false;updateBulk();}
+  }
+  el('#bulkPause').onclick=()=>changeBulkState('pause');
+  el('#bulkResume').onclick=()=>changeBulkState('resume');
+  el('#bulkRetry').onclick=()=>retryBulk();
+  el('#bulkRefresh').onclick=()=>pollBulk(true);
   el('#bulkLaunch').onclick=()=>startBulk();
   function start(){
     total=1;
