@@ -115,7 +115,7 @@ body:has(#bulkStudio[open]){overflow:hidden}
     const rows=document.createDocumentFragment();
     for(const job of jobs){
        const tr=document.createElement('tr');
-       for(const value of [job.point,job.state,job.error||job.title||'']){
+       for(const value of [job.point,job.state==='pending' && job.retry_count>0?'Retrying automatically':job.state,job.error||job.title||'']){
           const td=document.createElement('td');td.textContent=value;tr.append(td);
        }
        if(job.url){const link=document.createElement('a');link.href=job.url;link.textContent=' View';link.target='_blank';link.rel='noopener';tr.lastElementChild.append(link);}

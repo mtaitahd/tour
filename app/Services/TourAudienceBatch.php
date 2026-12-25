@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\{ManagerList, Setting, User};
-use Illuminate\Support\Facades\{Cache, DB, Schema};
+use Illuminate\Support\Facades\{Cache, DB, Log, Schema};
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -11,18 +11,22 @@ class TourAudienceBatch
 {
     public const TABLE = 'tour_audience_jobs';
     public const MAX_QUANTITY = 50;
+    public const MAX_AUTO_RETRIES = 1;
 
     public function __construct(private TourListWriter $writer) {}
 
     public function ensureSchema(): void
     {
-        if (Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE,'batch_key') && Schema::hasColumn('manager_lists','is_new')) return;
+        if (Schema::hasTable(self::TABLE) && Schema::hasColumn(self::TABLE,'batch_key') && Schema::hasColumn(self::TABLE,'retry_count') && Schema::hasColumn('manager_lists','is_new')) return;
         Cache::lock('tour-audience-schema',60)->block(10,function(){
             if (! Schema::hasTable(self::TABLE)) {
                 (require database_path('migrations/2026_12_24_230000_create_tour_audience_jobs.php'))->up();
             }
             if (! Schema::hasColumn(self::TABLE, 'batch_key') || ! Schema::hasColumn('manager_lists', 'is_new')) {
                 (require database_path('migrations/2026_12_25_000001_add_bulk_listing_fields.php'))->up();
+            }
+            if (!Schema::hasColumn(self::TABLE,'retry_count')) {
+                (require database_path('migrations/2026_12_25_000002_add_tour_audience_retry_count.php'))->up();
             }
         });
     }
@@ -194,13 +198,24 @@ class TourAudienceBatch
                 // A provider cooldown is temporary. Keep the current job queued instead of
                 // marking every remaining listing failed while the same limit is active.
                 $cooldown = Cache::has('tour-writer:'.$job->user_id.':pause');
-                $row->where('state','processing')->update(['state'=>$cooldown?'pending':'failed','error'=>Str::limit($error,230),'updated_at'=>now()]);
-                if (in_array($error,['OpenAI billing quota exhausted. Check billing before resuming.','Check the OpenAI key and model access.','Ask an administrator to set the OpenAI key in Site Settings.','Re-enter the OpenAI key in Site Settings.'],true)) {
+                $blocked=in_array($error,['OpenAI billing quota exhausted. Check billing before resuming.','Check the OpenAI key and model access.','Ask an administrator to set the OpenAI key in Site Settings.','Re-enter the OpenAI key in Site Settings.'],true);
+                $recoverable=$e instanceof ValidationException && $this->canAutoRetry($error);
+                $retry=!$blocked && !$cooldown && $recoverable && $job->retry_count<self::MAX_AUTO_RETRIES;
+                $state=$blocked?'failed':(($cooldown || $retry)?'pending':'failed');
+                $row->where('state','processing')->whereNull('listing_id')->update(['state'=>$state,'error'=>Str::limit($error,230),'retry_count'=>$job->retry_count+($retry?1:0),'updated_at'=>now()]);
+                // Validation exceptions are normally not reported by Laravel. Record the precise job outcome without API credentials or generated content.
+                Log::warning('Bulk tour listing generation did not complete', ['master_id'=>$job->master_id,'batch_key'=>$job->batch_key,'job_id'=>$job->id,'point'=>$job->point,'state'=>$state,'retry_count'=>$job->retry_count+($retry?1:0),'error'=>Str::limit($error,230)]);
+                if ($blocked) {
                     $this->jobs($job->master_id,$job->batch_key)->where('user_id',$job->user_id)->where('state','pending')->update(['state'=>'paused','error'=>'Resolve the OpenAI configuration or billing problem before resuming.','updated_at'=>now()]);
                 }
             }
             return true;
         });
+    }
+
+    private function canAutoRetry(string $error): bool
+    {
+        return Str::startsWith($error,['Duplicate ','Missing audience in ','Missing URL slug.','AI returned an incomplete listing','AI did not return a completed listing','AI could not adapt this master','The response was incomplete','OpenAI connection timed out or failed','Generation failed.','A request is already running.']);
     }
 
     public function summary(ManagerList $master, int $userId, ?string $batchKey = null, bool $fallback = true): array
@@ -222,6 +237,7 @@ class TourAudienceBatch
             'point' => $job->point,
             'state' => $job->state==='published' && !isset($live[$job->listing_id]) ? 'unavailable' : $job->state,
             'error' => $job->state==='published' && !isset($live[$job->listing_id]) ? 'Listing was removed or is no longer published.' : $job->error,
+            'retry_count' => (int)$job->retry_count,
             'listing_id' => $job->listing_id,
             'title' => $job->listing_id ? ($published[$job->listing_id]->title ?? null) : null,
             'url' => $job->listing_id && isset($live[$job->listing_id])

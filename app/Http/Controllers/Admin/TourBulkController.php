@@ -28,8 +28,9 @@ class TourBulkController extends Controller
     {
         abort_unless($master->content_type==='tours' && $master->status==='published',404);
         $config=$this->batch->config($master);
-        $this->batch->latestBatch($master->id,$request->user()->id); // recover legacy batches first
+        $latest=$this->batch->latestBatch($master->id,$request->user()->id); // recover legacy batches first
         $config['active_batch']=$this->batch->activeBatch($master->id,$request->user()->id);
+        $config['recoverable_batch']=$latest && $this->batch->jobs($master->id,$latest)->where('user_id',$request->user()->id)->where('state','failed')->whereNull('listing_id')->exists()?$latest:null;
         return response()->json($config)->header('Cache-Control','no-store');
     }
 
@@ -67,7 +68,7 @@ class TourBulkController extends Controller
                 $active=$this->batch->activeBatch($master->id,$user->id);
                 abort_if($active && $active!==$batch,409,'Resume the active batch before retrying an older one.');
                 $this->batch->jobs($master->id,$batch)->where('user_id',$user->id)
-                    ->where('state','failed')->whereNull('listing_id')->update(['state'=>'pending','version'=>$request->version,'updated_at'=>now()]);
+                    ->where('state','failed')->whereNull('listing_id')->update(['state'=>'pending','version'=>$request->version,'retry_count'=>0,'updated_at'=>now()]);
             }
         }
         if ($batch) {

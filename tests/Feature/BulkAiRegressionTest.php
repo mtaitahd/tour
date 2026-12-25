@@ -165,6 +165,33 @@ class BulkAiRegressionTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_six_requested_listings_auto_retry_only_the_failed_slot(): void
+    {
+        $user=User::factory()->superAdmin()->create();$this->actingAs($user);
+        Setting::set('tour_ai_secret',encrypt('test-only'));
+        Setting::set('starting_points',json_encode(['Canada']));
+        DB::table('tour_packages')->insert(['title'=>'Sample tour','status'=>'published','no_robots'=>false,'duration_days'=>3]);
+        $master=ManagerList::create(['title'=>'Three day safari','slug'=>'master','content_type'=>'tours','status'=>'published','duration_days'=>3,'faqs'=>[]]);
+        $writer=\Mockery::mock(TourListWriter::class)->makePartial();
+        $writer->shouldReceive('packageContext')->andReturn(['previous'=>[]]);
+        $calls=[];
+        $writer->shouldReceive('write')->times(7)->andReturnUsing(function($context) use (&$calls){
+            $slot=$context['slot'];$calls[]=$slot;
+            $i=$slot===6 && !isset($context['previous_error'])?5:$slot;
+            return ['action'=>'generate','title'=>'Canada safari '.$i,'slug'=>'canada-'.$i,'caption'=>'Canada planning '.$i,'introduction'=>'Canada visitor advice '.$i,'meta_title'=>'Canada guide '.$i,'meta_description'=>'Canada travel '.$i,'meta_keywords'=>'Canada, safari '.$i,'faqs'=>[]];
+        });
+        $this->app->instance(TourListWriter::class,$writer);
+        $service=app(TourAudienceBatch::class);$service->ensureSchema();$master->refresh();
+        $url=route('admin.tour-bulk.process',$master);
+        $batch=$this->postJson($url,['command'=>'start','version'=>$service->version($master),'quantity'=>6,'points'=>['Canada'],'idempotency'=>'six-test','publish'=>1])->assertOk()->assertJsonPath('stats.requested',6)->json('batch');
+        for($i=0;$i<5;$i++) $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk();
+        $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk()->assertJsonPath('stats.created',5)->assertJsonPath('stats.pending',1)->assertJsonPath('stats.failed',0)->assertJsonPath('stats.complete',false)->assertJsonPath('jobs.5.retry_count',1);
+        $this->postJson($url,['command'=>'tick','batch'=>$batch])->assertOk()->assertJsonPath('stats.created',6)->assertJsonPath('stats.published',6)->assertJsonPath('stats.failed',0)->assertJsonPath('stats.complete',true);
+        $this->assertSame([1,2,3,4,5,6,6],$calls);
+        $this->assertSame(6,ManagerList::where('is_new',true)->count());
+        $this->assertSame(7,ManagerList::count());
+    }
+
     public function test_legacy_failed_jobs_are_recovered_and_only_four_retried(): void
     {
         $user = User::factory()->superAdmin()->create();

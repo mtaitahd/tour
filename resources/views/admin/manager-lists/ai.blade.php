@@ -797,13 +797,13 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
      el('#bulkProgressCounts').textContent='Total: '+requested+' · Created: '+created+' · Published: '+published+' · Remaining: '+remaining+' · Failed: '+failed+' · '+pct+'%';
      const list=el('#bulkCreatedList');
      list.replaceChildren();
-     for(const job of (jobs||[]).filter(j=>['published','failed','paused','unavailable'].includes(j.state))){
+     for(const job of (jobs||[]).filter(j=>['published','failed','paused','unavailable'].includes(j.state) || (j.state==='pending' && j.retry_count>0))){
         const row=document.createElement('div');
         if(job.url){
            const a=document.createElement('a');
            a.href=job.url;a.target='_blank';a.rel='noopener';a.className='d-block';a.textContent=job.title;
            row.append(a);
-        }else row.textContent=(job.title||job.point)+': '+(job.error||job.state);
+        }else row.textContent=(job.title||job.point)+': '+(job.state==='pending' && job.retry_count>0?'Retrying automatically — ':'')+(job.error||job.state);
         list.append(row);
      }
      updateBulk();
@@ -1027,6 +1027,7 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif}
         if(!res.ok)throw Error(cfg.message||'Unable to load Starting Points.');
         if(bulk!==current)return;
         if(cfg.active_batch){bulk.batch=cfg.active_batch;bulk.done=false;}
+        else if(!bulk.batch && !bulk.uncertain && cfg.recoverable_batch){bulk.batch=cfg.recoverable_batch;bulk.done=false;}
         renderBulkConfig(cfg,saved);
         if(bulk.batch || bulk.uncertain)pollBulk(true);
      }catch(e){
